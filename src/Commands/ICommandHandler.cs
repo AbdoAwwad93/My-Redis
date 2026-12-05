@@ -12,11 +12,13 @@ public sealed class CommandContext(
     Store store,
     Stream stream,
     ClientSession session,
-    ReplicationManager replicationManager)
+    ReplicationManager replicationManager,
+    Stream? replicationStream = null)
 {
     public Store Store { get; } = store;
     public Stream Stream { get; } = stream;
     public ClientSession Session { get; } = session;
     public ReplicationManager ReplicationManager { get; } = replicationManager;
+    public Stream? ReplicationStream { get; } = replicationStream;
 }
 

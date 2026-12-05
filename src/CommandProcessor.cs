@@ -1,6 +1,5 @@
-﻿using System.Net.Sockets;
+using System.Net.Sockets;
 using My_Redis.Commands;
-using My_Redis.RESP;
 
 namespace My_Redis;
 
@@ -78,10 +77,13 @@ public sealed class CommandProcessor
             if (arguments is null)
                 return;
 
+                var commandLength = parser.LastCommandLength;
             responseSink.SetLength(0);
             responseSink.Position = 0;
-            var context = new CommandContext(_store, responseSink, session, _replicationManager);
+            var context = new CommandContext(
+                _store, responseSink, session, _replicationManager, masterStream);
             await _dispatcher.ExecuteAsync(arguments, context);
+                session.AddReplicationBytes(commandLength);
         }
     }
 }

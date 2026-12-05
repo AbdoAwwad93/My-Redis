@@ -1,5 +1,7 @@
 using System.Net.Sockets;
+using System.Text;
 using My_Redis.Commands;
+using My_Redis.src.Helper;
 
 namespace My_Redis;
 
@@ -7,8 +9,22 @@ public sealed class REPLCONFCommand : ICommandHandler
 {
     public string Name => "REPLCONF";
 
-    public async Task ExecuteAsync(byte[][] arguments, CommandContext context) =>
-       await context.Stream.WriteAsync(RespWriter.OK());
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (context.Session.IsReplicationConnection && arguments.Length >= 2 &&
+            Helper.Decode(arguments[1]).Equal("GETACK"))
+        {
+            var responseStream = context.ReplicationStream ?? context.Stream;
+            var response = new StringBuilder("*3\r\n");
+            RespWriter.AppendBulkString(response, "REPLCONF");
+            RespWriter.AppendBulkString(response, "ACK");
+            RespWriter.AppendBulkString(response, context.Session.ReplicationOffset.ToString());
+            await responseStream.WriteAsync(RespWriter.Encode(response.ToString()));
+            return;
+        }
+
+        await context.Stream.WriteAsync(RespWriter.OK());
+    }
 }
 
 public sealed class PSYNCCommand : ICommandHandler

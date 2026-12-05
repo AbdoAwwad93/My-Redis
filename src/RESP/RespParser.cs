@@ -1,15 +1,27 @@
-﻿using System.Text;
-namespace My_Redis.RESP;
+﻿namespace My_Redis;
+
+using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
 public class RespParser
 {
     private readonly Stream _stream;
+    private long _currentCommandLength;
+
+    public long LastCommandLength { get; private set; }
+
     public RespParser(Stream stream)
     {
         _stream = stream;
     }
+
     public async Task<byte[][]?> ReadCommandAsync(
         CancellationToken cancellationToken = default)
     {
+        _currentCommandLength = 0;
         int prefix = await ReadByteAsync(cancellationToken);
 
         if (prefix == -1)
@@ -57,6 +69,7 @@ public class RespParser
             arguments[i] = data;
         }
 
+        LastCommandLength = _currentCommandLength;
         return arguments;
     }
 
@@ -71,6 +84,7 @@ public class RespParser
         if (bytesRead == 0)
             return -1;
 
+        _currentCommandLength += bytesRead;
         return buffer[0];
     }
 
@@ -123,6 +137,7 @@ public class RespParser
             if (bytesRead == 0)
                 throw new EndOfStreamException();
 
+            _currentCommandLength += bytesRead;
             offset += bytesRead;
         }
     }
