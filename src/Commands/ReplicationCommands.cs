@@ -14,9 +14,14 @@ public sealed class PSYNCCommand : ICommandHandler
 {
     public string Name => "PSYNC";
 
+    private static readonly byte[] EmptyRdb = Convert.FromBase64String(
+        "UkVESVMwMDEx+glyZWRpcy12ZXIFNy4yLjD6CnJlZGlzLWJpdHPAQPoFY3RpbWXCbQi8ZfoIdXNlZC1tZW3CsMQQAPoIYW9mLWJhc2XAAP/wbjv+wP9aog==");
+
     public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
         var response = $"+FULLRESYNC {context.Store.MasterReplicationId} {context.Store.MasterReplicationOffset}\r\n";
-        await context.Stream.WriteAsync(RespWriter.Encode(response)).AsTask();
+        await context.Stream.WriteAsync(RespWriter.Encode(response));
+        await context.Stream.WriteAsync(RespWriter.Encode($"${EmptyRdb.Length}\r\n"));
+        await context.Stream.WriteAsync(EmptyRdb);
     }
 }
