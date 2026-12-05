@@ -18,6 +18,7 @@ public sealed class CommandProcessor
             new EchoCommand(),
             new SetCommand(),
             new GetCommand(),
+            new InfoCommand(),
             new INCRCommand(),
             new PushCommand("RPUSH", prepend: false),
             new PushCommand("LPUSH", prepend: true),

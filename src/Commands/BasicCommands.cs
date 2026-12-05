@@ -122,6 +122,33 @@ public sealed class TypeCommand : ICommandHandler
         await stream.WriteAsync(RespWriter.Encode($"+{type}\r\n"));
     }
 }
+public sealed class InfoCommand : ICommandHandler
+{
+    public string Name => "INFO";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length > 2)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'info' command"));
+            return;
+        }
+
+        var response = new StringBuilder();
+        if (arguments.Length == 1 || Helper.Decode(arguments[1]).Equal("replication"))
+        {
+            var role = context.Store.IsReplica ? "slave" : "master";
+            var replicationInfo =
+                $"role:{role}\r\n" +
+                $"master_replid:{context.Store.MasterReplicationId}\r\n" +
+                $"master_repl_offset:{context.Store.MasterReplicationOffset}";
+            RespWriter.AppendBulkString(response, replicationInfo);
+        }
+
+        await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
+    }
+}
+
 public sealed class INCRCommand : ICommandHandler
 {
     public string Name => "INCR";
