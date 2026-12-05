@@ -8,8 +8,10 @@ public sealed class XAddCommand : ICommandHandler
 {
     public string Name => "XADD";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         //
         if (arguments.Length < 5 || arguments.Length % 2 == 0)
         {
@@ -89,6 +91,7 @@ public sealed class XAddCommand : ICommandHandler
             {
                 entry.Id = $"{milliseconds}-{sequence}";
                 entries.Add(entry);
+                store.MarkKeyModified(streamKey);
 
                 if (store.StreamReadWaiters.TryGetValue(streamKey, out var waiters))
                 {
@@ -116,8 +119,10 @@ public sealed class XRangeCommand : ICommandHandler
 {
     public string Name => "XRANGE";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length != 4)
         {
             await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'xrange' command"));
@@ -176,8 +181,10 @@ public sealed class XReadCommand : ICommandHandler
 {
     public string Name => "XREAD";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         var streamsKeywordIndex = 1;
         var firstKeyIndex = 2;
         int? blockTimeoutMilliseconds = null;

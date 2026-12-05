@@ -1,0 +1,50 @@
+namespace My_Redis;
+
+public sealed class ClientSession
+{
+    private readonly Queue<byte[][]> _queuedCommands = new();
+    private readonly Dictionary<string, long> _watchedKeyVersions = new(StringComparer.Ordinal);
+
+    public bool TransactionActive { get; private set; }
+
+    public bool TryBeginTransaction()
+    {
+        if (TransactionActive)
+            return false;
+
+        TransactionActive = true;
+        return true;
+    }
+
+    public void QueueCommand(byte[][] arguments) => _queuedCommands.Enqueue(arguments);
+
+    public void WatchKey(string key, Store store) =>
+        _watchedKeyVersions.TryAdd(key, store.GetKeyVersion(key));
+    public void UnWatchKeys() => _watchedKeyVersions.Clear();
+    public bool TryCompleteTransaction(Store store, out byte[][][] queuedCommands)
+    {
+        var watchedKeyWasModified = _watchedKeyVersions.Any(
+            watched => store.GetKeyVersion(watched.Key) != watched.Value);
+
+        TransactionActive = false;
+        _watchedKeyVersions.Clear();
+
+        if (watchedKeyWasModified)
+        {
+            _queuedCommands.Clear();
+            queuedCommands = Array.Empty<byte[][]>();
+            return false;
+        }
+
+        queuedCommands = _queuedCommands.ToArray();
+        _queuedCommands.Clear();
+        return true;
+    }
+
+    public void DiscardTransaction()
+    {
+        TransactionActive = false;
+        _queuedCommands.Clear();
+        _watchedKeyVersions.Clear();
+    }
+}

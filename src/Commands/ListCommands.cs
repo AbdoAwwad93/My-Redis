@@ -15,8 +15,10 @@ public sealed class PushCommand : ICommandHandler
         _prepend = prepend;
     }
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length < 3)
         {
             await stream.WriteAsync(RespWriter.Error("wrong number of arguments"));
@@ -56,6 +58,7 @@ public sealed class PushCommand : ICommandHandler
             }
         }
 
+        store.MarkKeyModified(key);
         await stream.WriteAsync(RespWriter.Encode($":{resultLength}\r\n"));
     }
 }
@@ -64,8 +67,10 @@ public sealed class LRangeCommand : ICommandHandler
 {
     public string Name => "LRANGE";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length != 4)
         {
             await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'lrange' command"));
@@ -112,8 +117,10 @@ public sealed class LLenCommand : ICommandHandler
 {
     public string Name => "LLEN";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length != 2)
         {
             await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'llen' command"));
@@ -133,8 +140,10 @@ public sealed class LPopCommand : ICommandHandler
 {
     public string Name => "LPOP";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length is < 2 or > 3)
         {
             await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'lpop' command"));
@@ -166,6 +175,9 @@ public sealed class LPopCommand : ICommandHandler
             }
         }
 
+        if (popped.Length > 0)
+            store.MarkKeyModified(key);
+
         if (!countProvided)
         {
             if (popped.Length == 0)
@@ -190,8 +202,10 @@ public sealed class BLPopCommand : ICommandHandler
 {
     public string Name => "BLPOP";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length != 3 || !double.TryParse(Helper.Decode(arguments[2]), out var timeout) || timeout < 0)
         {
             await stream.WriteAsync(RespWriter.Error("invalid BLPOP arguments"));
@@ -218,6 +232,7 @@ public sealed class BLPopCommand : ICommandHandler
 
         if (immediateValue is not null)
         {
+            store.MarkKeyModified(key);
             await WritePairAsync(stream, key, immediateValue);
             return;
         }

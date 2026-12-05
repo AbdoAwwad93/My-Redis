@@ -7,15 +7,17 @@ namespace My_Redis.Commands;
 public sealed class PingCommand : ICommandHandler
 {
     public string Name => "PING";
-    public Task ExecuteAsync(byte[][] arguments, Store store, Stream stream) => stream.WriteAsync(RespWriter.Encode("+PONG\r\n")).AsTask();
+    public Task ExecuteAsync(byte[][] arguments, CommandContext context) =>
+        context.Stream.WriteAsync(RespWriter.Encode("+PONG\r\n")).AsTask();
 }
 
 public sealed class EchoCommand : ICommandHandler
 {
     public string Name => "ECHO";
 
-    public Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var stream = context.Stream;
         if (arguments.Length != 2)
             return stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'echo' command")).AsTask();
 
@@ -29,8 +31,10 @@ public sealed class SetCommand : ICommandHandler
 {
     public string Name => "SET";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length is not (3 or 5))
         {
             await stream.WriteAsync(RespWriter.Error("invalid command options"));
@@ -42,6 +46,7 @@ public sealed class SetCommand : ICommandHandler
         if (arguments.Length == 3)
         {
             store.Keys[key] = value;
+            store.MarkKeyModified(key);
             await stream.WriteAsync(RespWriter.OK());
             return;
         }
@@ -59,12 +64,14 @@ public sealed class SetCommand : ICommandHandler
         }
 
         store.Keys[key] = value;
+        store.MarkKeyModified(key);
         await stream.WriteAsync(RespWriter.OK());
         var delay = option.Equal("PX") ? time : time * 1000;
         _ = Task.Run(async () =>
         {
             await Task.Delay(delay);
-            store.Keys.Remove(key, out _);
+            if (store.Keys.Remove(key, out _))
+                store.MarkKeyModified(key);
         });
     }
 }
@@ -73,8 +80,10 @@ public sealed class GetCommand : ICommandHandler
 {
     public string Name => "GET";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length != 2)
         {
             await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'get' command"));
@@ -96,8 +105,10 @@ public sealed class TypeCommand : ICommandHandler
 {
     public string Name => "TYPE";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length != 2)
         {
             await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'type' command"));
@@ -115,8 +126,10 @@ public sealed class INCRCommand : ICommandHandler
 {
     public string Name => "INCR";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
+        var store = context.Store;
+        var stream = context.Stream;
         if (arguments.Length != 2)
         {
             await stream.WriteAsync(RespWriter.Error("Invalid command arguments"));
@@ -138,6 +151,7 @@ public sealed class INCRCommand : ICommandHandler
             num++;
         }
         store.Keys[key] = num.ToString();
+        store.MarkKeyModified(key);
         await stream.WriteAsync(RespWriter.Encode($":{num}\r\n"));
     }
 }

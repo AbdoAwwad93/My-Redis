@@ -1,4 +1,3 @@
-using System.Net.Sockets;
 using My_Redis;
 
 namespace My_Redis.Commands;
@@ -6,6 +5,13 @@ namespace My_Redis.Commands;
 public interface ICommandHandler
 {
     string Name { get; }
-    Task ExecuteAsync(byte[][] arguments, Store store, Stream stream);
+    Task ExecuteAsync(byte[][] arguments, CommandContext context);
+}
+
+public sealed class CommandContext(Store store, Stream stream, ClientSession session)
+{
+    public Store Store { get; } = store;
+    public Stream Stream { get; } = stream;
+    public ClientSession Session { get; } = session;
 }
 
