@@ -19,6 +19,7 @@ public sealed class CommandProcessor
             new EchoCommand(),
             new SetCommand(),
             new GetCommand(),
+            new INCRCommand(),
             new PushCommand("RPUSH", prepend: false),
             new PushCommand("LPUSH", prepend: true),
             new LRangeCommand(),
@@ -28,7 +29,8 @@ public sealed class CommandProcessor
             new TypeCommand(),
             new XAddCommand(),
             new XRangeCommand(),
-            new XReadCommand()
+            new XReadCommand(),
+            new MULTICommand()
         }.ToDictionary(handler => handler.Name, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -36,6 +38,8 @@ public sealed class CommandProcessor
     {
         using var stream = new NetworkStream(client);
         var parser = new RespParser(stream);
+        var transactionActive = false;
+        var queuedCommands = new Queue<byte[][]>();
 
         while (true)
         {
@@ -45,18 +49,68 @@ public sealed class CommandProcessor
 
             if (arguments.Length == 0)
             {
-                await stream.WriteResponseAsync(RespWriter.Error("empty command"));
+                await stream.WriteAsync(RespWriter.Error("empty command"));
                 continue;
             }
 
             var commandName = Helper.Decode(arguments[0]);
+            if (commandName.Equal("EXEC"))
+            {
+                if (!transactionActive)
+                {
+                    await stream.WriteAsync(RespWriter.Error("EXEC without MULTI"));
+                    continue;
+                }
+
+                transactionActive = false;
+                using (var transactionResponse = new MemoryStream())
+                {
+                    await transactionResponse.WriteAsync(RespWriter.Encode($"*{queuedCommands.Count}\r\n"));
+                    while (queuedCommands.TryDequeue(out var queuedArguments))
+                    {
+                        var queuedName = Helper.Decode(queuedArguments[0]);
+                        using var commandResponse = new MemoryStream();
+                        if (_handlers.TryGetValue(queuedName, out var queuedHandler))
+                            await queuedHandler.ExecuteAsync(queuedArguments, _store, commandResponse);
+                        else
+                            await commandResponse.WriteAsync(RespWriter.Error($"unknown command '{queuedName}'"));
+
+                        commandResponse.Position = 0;
+                        await commandResponse.CopyToAsync(transactionResponse);
+                    }
+
+                    await stream.WriteAsync(transactionResponse.ToArray());
+                }
+                continue;
+            }
+            
+            if (commandName.Equal("DISCARD") && transactionActive)
+            {
+                transactionActive = false;
+                await stream.WriteAsync(RespWriter.OK());
+                continue;
+            }
+            else if (commandName.Equal("DISCARD") && !transactionActive)
+            {
+                await stream.WriteAsync(RespWriter.Error("DISCARD without MULTI"));
+                continue;
+            }
+
+            if (transactionActive)
+            {
+                queuedCommands.Enqueue(arguments);
+                await stream.WriteAsync(RespWriter.Encode("+QUEUED\r\n"));
+                continue;
+            }
+
             if (!_handlers.TryGetValue(commandName, out var handler))
             {
-                await stream.WriteResponseAsync(RespWriter.Error($"unknown command '{commandName}'"));
+                await stream.WriteAsync(RespWriter.Error($"unknown command '{commandName}'"));
                 continue;
             }
 
             await handler.ExecuteAsync(arguments, _store, stream);
+            if (commandName.Equal("MULTI")) transactionActive = true;
         }
     }
 }

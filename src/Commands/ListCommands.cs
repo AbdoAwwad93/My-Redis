@@ -15,11 +15,11 @@ public sealed class PushCommand : ICommandHandler
         _prepend = prepend;
     }
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length < 3)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments"));
+            await stream.WriteAsync(RespWriter.Error("wrong number of arguments"));
             return;
         }
 
@@ -56,7 +56,7 @@ public sealed class PushCommand : ICommandHandler
             }
         }
 
-        await stream.WriteResponseAsync($":{resultLength}\r\n");
+        await stream.WriteAsync(RespWriter.Encode($":{resultLength}\r\n"));
     }
 }
 
@@ -64,11 +64,11 @@ public sealed class LRangeCommand : ICommandHandler
 {
     public string Name => "LRANGE";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length != 4)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments for 'lrange' command"));
+            await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'lrange' command"));
             return;
         }
 
@@ -76,7 +76,7 @@ public sealed class LRangeCommand : ICommandHandler
         if (!int.TryParse(Helper.Decode(arguments[2]), out var start) ||
             !int.TryParse(Helper.Decode(arguments[3]), out var stop))
         {
-            await stream.WriteResponseAsync(RespWriter.Error("invalid start or stop arguments"));
+            await stream.WriteAsync(RespWriter.Error("invalid start or stop arguments"));
             return;
         }
 
@@ -104,7 +104,7 @@ public sealed class LRangeCommand : ICommandHandler
         var response = new StringBuilder($"*{values.Length}\r\n");
         foreach (var value in values)
             RespWriter.AppendBulkString(response, value);
-        await stream.WriteResponseAsync(response.ToString());
+        await stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 }
 
@@ -112,11 +112,11 @@ public sealed class LLenCommand : ICommandHandler
 {
     public string Name => "LLEN";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length != 2)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments for 'llen' command"));
+            await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'llen' command"));
             return;
         }
 
@@ -125,7 +125,7 @@ public sealed class LLenCommand : ICommandHandler
         int length;
         lock (listLock)
             length = store.Lists.TryGetValue(key, out var list) ? list.Count : 0;
-        await stream.WriteResponseAsync($":{length}\r\n");
+        await stream.WriteAsync(RespWriter.Encode($":{length}\r\n"));
     }
 }
 
@@ -133,11 +133,11 @@ public sealed class LPopCommand : ICommandHandler
 {
     public string Name => "LPOP";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length is < 2 or > 3)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments for 'lpop' command"));
+            await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'lpop' command"));
             return;
         }
 
@@ -145,7 +145,7 @@ public sealed class LPopCommand : ICommandHandler
         var count = 1;
         if (countProvided && (!int.TryParse(Helper.Decode(arguments[2]), out count) || count < 0))
         {
-            await stream.WriteResponseAsync(RespWriter.Error("invalid count"));
+            await stream.WriteAsync(RespWriter.Error("invalid count"));
             return;
         }
 
@@ -169,12 +169,12 @@ public sealed class LPopCommand : ICommandHandler
         if (!countProvided)
         {
             if (popped.Length == 0)
-                await stream.WriteResponseAsync("$-1\r\n");
+                await stream.WriteAsync(RespWriter.Encode("$-1\r\n"));
             else
             {
                 var response = new StringBuilder();
                 RespWriter.AppendBulkString(response, popped[0]);
-                await stream.WriteResponseAsync(response.ToString());
+                await stream.WriteAsync(RespWriter.Encode(response.ToString()));
             }
             return;
         }
@@ -182,7 +182,7 @@ public sealed class LPopCommand : ICommandHandler
         var arrayResponse = new StringBuilder($"*{popped.Length}\r\n");
         foreach (var value in popped)
             RespWriter.AppendBulkString(arrayResponse, value);
-        await stream.WriteResponseAsync(arrayResponse.ToString());
+        await stream.WriteAsync(RespWriter.Encode(arrayResponse.ToString()));
     }
 }
 
@@ -190,11 +190,11 @@ public sealed class BLPopCommand : ICommandHandler
 {
     public string Name => "BLPOP";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length != 3 || !double.TryParse(Helper.Decode(arguments[2]), out var timeout) || timeout < 0)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("invalid BLPOP arguments"));
+            await stream.WriteAsync(RespWriter.Error("invalid BLPOP arguments"));
             return;
         }
 
@@ -245,17 +245,17 @@ public sealed class BLPopCommand : ICommandHandler
             }
 
             if (deliveredValue is null)
-                await stream.WriteResponseAsync("*-1\r\n");
+                await stream.WriteAsync(RespWriter.Encode("*-1\r\n"));
             else
                 await WritePairAsync(stream, key, deliveredValue);
         }
     }
 
-    private static Task WritePairAsync(NetworkStream stream, string key, string value)
+    private static Task WritePairAsync(Stream stream, string key, string value)
     {
         var response = new StringBuilder("*2\r\n");
         RespWriter.AppendBulkString(response, key);
         RespWriter.AppendBulkString(response, value);
-        return stream.WriteResponseAsync(response.ToString()).AsTask();
+        return stream.WriteAsync(RespWriter.Encode(response.ToString())).AsTask();
     }
 }

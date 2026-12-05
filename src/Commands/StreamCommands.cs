@@ -1,7 +1,6 @@
 using System.Text;
 using System.Net.Sockets;
 using My_Redis.src.Helper;
-using My_Redis.RESP;
 
 namespace My_Redis.Commands;
 
@@ -9,11 +8,12 @@ public sealed class XAddCommand : ICommandHandler
 {
     public string Name => "XADD";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
+        //
         if (arguments.Length < 5 || arguments.Length % 2 == 0)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments for 'xadd' command"));
+            await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'xadd' command"));
             return;
         }
 
@@ -28,7 +28,7 @@ public sealed class XAddCommand : ICommandHandler
         }
         else if (idParts.Length != 2 || !long.TryParse(idParts[0], out milliseconds) || milliseconds < 0)
         {
-            await WriteIdErrorAsync(stream, "The ID specified in XADD must be greater than 0-0");
+            await stream.WriteAsync(RespWriter.Error("The ID specified in XADD must be greater than 0-0"));
             return;
         }
 
@@ -40,7 +40,7 @@ public sealed class XAddCommand : ICommandHandler
             sequence = milliseconds == 0 ? 1 : 0;
         else if (!long.TryParse(idParts[1], out sequence) || sequence < 0)
         {
-            await WriteIdErrorAsync(stream, "The ID specified in XADD must be greater than 0-0");
+            await stream.WriteAsync(RespWriter.Error("The ID specified in XADD must be greater than 0-0"));
             return;
         }
 
@@ -101,28 +101,26 @@ public sealed class XAddCommand : ICommandHandler
 
         if (error is not null)
         {
-            await WriteIdErrorAsync(stream, error);
+            await stream.WriteAsync(RespWriter.Error(error));
             return;
         }
 
         var response = new StringBuilder();
         RespWriter.AppendBulkString(response, entry.Id);
-        await stream.WriteResponseAsync(response.ToString());
+        await stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 
-    private static Task WriteIdErrorAsync(NetworkStream stream, string message) =>
-        stream.WriteResponseAsync($"-ERR {message}\r\n").AsTask();
 }
 
 public sealed class XRangeCommand : ICommandHandler
 {
     public string Name => "XRANGE";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length != 4)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments for 'xrange' command"));
+            await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'xrange' command"));
             return;
         }
 
@@ -130,13 +128,13 @@ public sealed class XRangeCommand : ICommandHandler
         if (!Helper.TryParseRangeBound(Helper.Decode(arguments[2]), true, out var startMilliseconds, out var startSequence) ||
             !Helper.TryParseRangeBound(Helper.Decode(arguments[3]), false, out var endMilliseconds, out var endSequence))
         {
-            await stream.WriteResponseAsync(RespWriter.Error("invalid stream ID specified as range bound"));
+            await stream.WriteAsync(RespWriter.Error("invalid stream ID specified as range bound"));
             return;
         }
 
         if (!store.Streams.TryGetValue(key, out var entries))
         {
-            await stream.WriteResponseAsync(RespWriter.EmptyArray());
+            await stream.WriteAsync(RespWriter.EmptyArray());
             return;
         }
 
@@ -158,7 +156,7 @@ public sealed class XRangeCommand : ICommandHandler
         var response = new StringBuilder($"*{matchingEntries.Count}\r\n");
         foreach (var item in matchingEntries)
             AppendEntry(response, item.Entry);
-        await stream.WriteResponseAsync(response.ToString());
+        await stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 
     internal static void AppendEntry(StringBuilder response, StreamEntry entry)
@@ -178,7 +176,7 @@ public sealed class XReadCommand : ICommandHandler
 {
     public string Name => "XREAD";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         var streamsKeywordIndex = 1;
         var firstKeyIndex = 2;
@@ -188,7 +186,7 @@ public sealed class XReadCommand : ICommandHandler
         {
             if (arguments.Length < 6 || !int.TryParse(Helper.Decode(arguments[2]), out var timeout) || timeout < 0)
             {
-                await stream.WriteResponseAsync(RespWriter.Error("invalid BLOCK timeout"));
+                await stream.WriteAsync(RespWriter.Error("invalid BLOCK timeout"));
                 return;
             }
             blockTimeoutMilliseconds = timeout;
@@ -200,7 +198,7 @@ public sealed class XReadCommand : ICommandHandler
             !Helper.Decode(arguments[streamsKeywordIndex]).Equal("STREAMS") ||
             arguments.Length - firstKeyIndex < 2 || (arguments.Length - firstKeyIndex) % 2 != 0)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("invalid arguments for XREAD"));
+            await stream.WriteAsync(RespWriter.Error("invalid arguments for XREAD"));
             return;
         }
 
@@ -209,11 +207,30 @@ public sealed class XReadCommand : ICommandHandler
         for (var i = 0; i < streamCount; i++)
         {
             var key = Helper.Decode(arguments[firstKeyIndex + i]);
-            var idParts = Helper.Decode(arguments[firstKeyIndex + streamCount + i]).Split('-');
+            var requestedId = Helper.Decode(arguments[firstKeyIndex + streamCount + i]);
+            if (requestedId.Equal("$"))
+            {
+                var topMilliseconds = 0L;
+                var topSequence = 0L;
+                var streamLock = store.StreamLocks.GetOrAdd(key, _ => new object());
+                lock (streamLock)
+                {
+                    if (store.Streams.TryGetValue(key, out var entries) && entries.Count > 0)
+                    {
+                        var topParts = entries[^1].Id.Split('-');
+                        topMilliseconds = long.Parse(topParts[0]);
+                        topSequence = long.Parse(topParts[1]);
+                    }
+                }
+                requests.Add(new StreamReadRequest(key, topMilliseconds, topSequence));
+                continue;
+            }
+
+            var idParts = requestedId.Split('-');
             if (idParts.Length != 2 || !long.TryParse(idParts[0], out var startMilliseconds) ||
                 !long.TryParse(idParts[1], out var startSequence) || startMilliseconds < 0 || startSequence < 0)
             {
-                await stream.WriteResponseAsync(RespWriter.Error("invalid ID"));
+                await stream.WriteAsync(RespWriter.Error("invalid ID"));
                 return;
             }
             requests.Add(new StreamReadRequest(key, startMilliseconds, startSequence));
@@ -221,7 +238,7 @@ public sealed class XReadCommand : ICommandHandler
 
         if (blockTimeoutMilliseconds is null)
         {
-            await stream.WriteResponseAsync(BuildResponse(requests, store) ?? "*-1\r\n");
+            await stream.WriteAsync(RespWriter.Encode(BuildResponse(requests, store) ?? "*-1\r\n"));
             return;
         }
 
@@ -234,7 +251,7 @@ public sealed class XReadCommand : ICommandHandler
             var response = BuildResponse(requests, store);
             if (response is not null)
             {
-                await stream.WriteResponseAsync(response);
+                await stream.WriteAsync(RespWriter.Encode(response));
                 return;
             }
 
@@ -246,7 +263,7 @@ public sealed class XReadCommand : ICommandHandler
             if (response is not null)
             {
                 RemoveWaiter(keys, waiter, store);
-                await stream.WriteResponseAsync(response);
+                await stream.WriteAsync(RespWriter.Encode(response));
                 return;
             }
 
@@ -275,7 +292,7 @@ public sealed class XReadCommand : ICommandHandler
 
             if (timedOut)
             {
-                await stream.WriteResponseAsync(BuildResponse(requests, store) ?? "*-1\r\n");
+                await stream.WriteAsync(RespWriter.Encode(BuildResponse(requests, store) ?? "*-1\r\n"));
                 return;
             }
         }

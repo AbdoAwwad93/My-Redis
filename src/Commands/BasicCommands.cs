@@ -1,24 +1,23 @@
 using System.Text;
 using System.Net.Sockets;
 using My_Redis.src.Helper;
-using My_Redis.RESP;
 
 namespace My_Redis.Commands;
 
 public sealed class PingCommand : ICommandHandler
 {
     public string Name => "PING";
-    public Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream) => stream.WriteResponseAsync("+PONG\r\n").AsTask();
+    public Task ExecuteAsync(byte[][] arguments, Store store, Stream stream) => stream.WriteAsync(RespWriter.Encode("+PONG\r\n")).AsTask();
 }
 
 public sealed class EchoCommand : ICommandHandler
 {
     public string Name => "ECHO";
 
-    public Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length != 2)
-            return stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments for 'echo' command")).AsTask();
+            return stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'echo' command")).AsTask();
 
         var value = Helper.Decode(arguments[1]);
         var response = RespWriter.Encode($"${value.Length}\r\n{value}\r\n");
@@ -30,11 +29,11 @@ public sealed class SetCommand : ICommandHandler
 {
     public string Name => "SET";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length is not (3 or 5))
         {
-            await stream.WriteResponseAsync(RespWriter.Error("invalid command options"));
+            await stream.WriteAsync(RespWriter.Error("invalid command options"));
             return;
         }
 
@@ -43,24 +42,24 @@ public sealed class SetCommand : ICommandHandler
         if (arguments.Length == 3)
         {
             store.Keys[key] = value;
-            await stream.WriteResponseAsync("+OK\r\n");
+            await stream.WriteAsync(RespWriter.OK());
             return;
         }
 
         var option = Helper.Decode(arguments[3]);
         if (!option.Equal("PX") && !option.Equal("EX"))
         {
-            await stream.WriteResponseAsync(RespWriter.Error("not supported option"));
+            await stream.WriteAsync(RespWriter.Error("not supported option"));
             return;
         }
         if (!int.TryParse(Helper.Decode(arguments[4]), out var time) || time <= 0)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("invalid expire value"));
+            await stream.WriteAsync(RespWriter.Error("invalid expire value"));
             return;
         }
 
         store.Keys[key] = value;
-        await stream.WriteResponseAsync("+OK\r\n");
+        await stream.WriteAsync(RespWriter.OK());
         var delay = option.Equal("PX") ? time : time * 1000;
         _ = Task.Run(async () =>
         {
@@ -74,22 +73,22 @@ public sealed class GetCommand : ICommandHandler
 {
     public string Name => "GET";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length != 2)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments for 'get' command"));
+            await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'get' command"));
             return;
         }
 
         var key = Helper.Decode(arguments[1]);
         if (!store.Keys.TryGetValue(key, out var value))
         {
-            await stream.WriteResponseAsync("$-1\r\n");
+            await stream.WriteAsync(RespWriter.Encode("$-1\r\n"));
             return;
         }
 
-        await stream.WriteResponseAsync($"${Encoding.UTF8.GetByteCount(value)}\r\n{value}\r\n");
+        await stream.WriteAsync(RespWriter.Encode($"${Encoding.UTF8.GetByteCount(value)}\r\n{value}\r\n"));
     }
 }
 
@@ -97,11 +96,11 @@ public sealed class TypeCommand : ICommandHandler
 {
     public string Name => "TYPE";
 
-    public async Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream)
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
     {
         if (arguments.Length != 2)
         {
-            await stream.WriteResponseAsync(RespWriter.Error("wrong number of arguments for 'type' command"));
+            await stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'type' command"));
             return;
         }
 
@@ -109,6 +108,36 @@ public sealed class TypeCommand : ICommandHandler
         var type = store.Keys.ContainsKey(key) ? "string"
             : store.Streams.ContainsKey(key) ? "stream"
             : "none";
-        await stream.WriteResponseAsync($"+{type}\r\n");
+        await stream.WriteAsync(RespWriter.Encode($"+{type}\r\n"));
+    }
+}
+public sealed class INCRCommand : ICommandHandler
+{
+    public string Name => "INCR";
+
+    public async Task ExecuteAsync(byte[][] arguments, Store store, Stream stream)
+    {
+        if (arguments.Length != 2)
+        {
+            await stream.WriteAsync(RespWriter.Error("Invalid command arguments"));
+            return;
+        }
+        var key = Helper.Decode(arguments[1]);
+        int num;
+        if (!store.Keys.TryGetValue(key, out var value))
+        {
+            num = 1;
+        }
+        else if (!int.TryParse(value, out num))
+        {
+            await stream.WriteAsync(RespWriter.Error("value is not an integer or out of range"));
+            return;
+        }
+        else
+        {
+            num++;
+        }
+        store.Keys[key] = num.ToString();
+        await stream.WriteAsync(RespWriter.Encode($":{num}\r\n"));
     }
 }

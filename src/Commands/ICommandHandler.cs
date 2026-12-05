@@ -6,6 +6,6 @@ namespace My_Redis.Commands;
 public interface ICommandHandler
 {
     string Name { get; }
-    Task ExecuteAsync(byte[][] arguments, Store store, NetworkStream stream);
+    Task ExecuteAsync(byte[][] arguments, Store store, Stream stream);
 }
 
