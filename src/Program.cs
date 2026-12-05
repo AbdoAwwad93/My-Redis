@@ -5,6 +5,8 @@ var port = 6379;
 var isReplica = false;
 string? masterHost = null;
 int? masterPort = null;
+var rdbDirectory = Directory.GetCurrentDirectory();
+var rdbFilename = "dump.rdb";
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -29,9 +31,19 @@ for (var i = 0; i < args.Length; i++)
             masterHost = masterAddress[0];
             masterPort = parsedMasterPort;
             break;
+        case "--dir":
+            if (i + 1 >= args.Length)
+                throw new ArgumentException("--dir must be followed by a directory path");
+            rdbDirectory = args[++i];
+            break;
+        case "--dbfilename":
+            if (i + 1 >= args.Length)
+                throw new ArgumentException("--dbfilename must be followed by a filename");
+            rdbFilename = args[++i];
+            break;
     }
 }
 
-var store = new Store(isReplica, masterHost, masterPort);
+var store = new Store(isReplica, masterHost, masterPort, rdbDirectory, rdbFilename);
 var server = new Server(store, IPAddress.Any, port);
 await server.RunAsync();

@@ -11,6 +11,8 @@ public class Store
     public bool IsReplica { get; }
     public string? MasterHost { get; }
     public int? MasterPort { get; }
+    public string RdbDirectory { get; }
+    public string RdbFilename { get; }
     public string MasterReplicationId { get; } =
         RandomNumberGenerator.GetString(ReplicationIdCharacters, 40);
     public long MasterReplicationOffset => Interlocked.Read(ref _masterReplicationOffset);
@@ -18,11 +20,18 @@ public class Store
     public long AdvanceMasterReplicationOffset(long byteCount) =>
         Interlocked.Add(ref _masterReplicationOffset, byteCount);
 
-    public Store(bool isReplica = false, string? masterHost = null, int? masterPort = null)
+    public Store(
+        bool isReplica = false,
+        string? masterHost = null,
+        int? masterPort = null,
+        string? rdbDirectory = null,
+        string rdbFilename = "dump.rdb")
     {
         IsReplica = isReplica;
         MasterHost = masterHost;
         MasterPort = masterPort;
+        RdbDirectory = rdbDirectory ?? Directory.GetCurrentDirectory();
+        RdbFilename = rdbFilename;
     }
 
     public ConcurrentDictionary<string, string> Keys { get; } = new();

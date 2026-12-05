@@ -1,8 +1,8 @@
-﻿using System.Net.Sockets;
+using System.Net.Sockets;
 using My_Redis.Commands;
 
 namespace My_Redis;
- 
+
 public sealed class CommandProcessor
 {
     private readonly Store _store;
@@ -20,6 +20,7 @@ public sealed class CommandProcessor
             new SetCommand(),
             new GetCommand(),
             new InfoCommand(),
+            new ConfigCommand(),
             new INCRCommand(),
             new PushCommand("RPUSH", prepend: false),
             new PushCommand("LPUSH", prepend: true),
