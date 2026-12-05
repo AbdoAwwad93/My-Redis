@@ -1,8 +1,8 @@
-using System.Net.Sockets;
+﻿using System.Net.Sockets;
 using My_Redis.Commands;
 
 namespace My_Redis;
-
+ 
 public sealed class CommandProcessor
 {
     private readonly Store _store;
@@ -33,6 +33,7 @@ public sealed class CommandProcessor
             new XReadCommand(),
             new REPLCONFCommand(),
             new PSYNCCommand(),
+            new WAITCommand(),
             new MULTICommand(),
             new WATCHCommand(),
             new UNWATCHCommand(),

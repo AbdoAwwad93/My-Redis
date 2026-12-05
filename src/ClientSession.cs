@@ -8,10 +8,13 @@ public sealed class ClientSession
     public bool TransactionActive { get; private set; }
     public bool IsReplicationConnection { get; private set; }
     public long ReplicationOffset { get; private set; }
+    public long LastWriteReplicationOffset { get; private set; }
 
     public void MarkAsReplicationConnection() => IsReplicationConnection = true;
 
     public void AddReplicationBytes(long byteCount) => ReplicationOffset += byteCount;
+
+    public void RecordWriteReplicationOffset(long offset) => LastWriteReplicationOffset = offset;
 
     public bool TryBeginTransaction()
     {

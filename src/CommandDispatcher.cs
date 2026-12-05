@@ -51,7 +51,8 @@ public sealed class CommandDispatcher
             await handler.ExecuteAsync(arguments, context);
 
             if (modifiedKey is not null && context.Store.GetKeyVersion(modifiedKey) != versionBeforeExecution)
-                await context.ReplicationManager.PropagateCommandAsync(arguments);
+                await context.ReplicationManager.PropagateCommandAsync(
+                    arguments, context.Store, context.Session);
         }
         finally
         {

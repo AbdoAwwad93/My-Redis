@@ -6,13 +6,17 @@ namespace My_Redis;
 public class Store
 {
     private const string ReplicationIdCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    private long _masterReplicationOffset;
 
     public bool IsReplica { get; }
     public string? MasterHost { get; }
     public int? MasterPort { get; }
     public string MasterReplicationId { get; } =
         RandomNumberGenerator.GetString(ReplicationIdCharacters, 40);
-    public long MasterReplicationOffset { get; } = 0;
+    public long MasterReplicationOffset => Interlocked.Read(ref _masterReplicationOffset);
+
+    public long AdvanceMasterReplicationOffset(long byteCount) =>
+        Interlocked.Add(ref _masterReplicationOffset, byteCount);
 
     public Store(bool isReplica = false, string? masterHost = null, int? masterPort = null)
     {

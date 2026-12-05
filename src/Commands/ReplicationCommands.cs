@@ -11,19 +11,50 @@ public sealed class REPLCONFCommand : ICommandHandler
 
     public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
     {
-        if (context.Session.IsReplicationConnection && arguments.Length >= 2 &&
-            Helper.Decode(arguments[1]).Equal("GETACK"))
+        if (context.Session.IsReplicationConnection && arguments.Length >= 2)
         {
-            var responseStream = context.ReplicationStream ?? context.Stream;
-            var response = new StringBuilder("*3\r\n");
-            RespWriter.AppendBulkString(response, "REPLCONF");
-            RespWriter.AppendBulkString(response, "ACK");
-            RespWriter.AppendBulkString(response, context.Session.ReplicationOffset.ToString());
-            await responseStream.WriteAsync(RespWriter.Encode(response.ToString()));
-            return;
+            var subcommand = Helper.Decode(arguments[1]);
+            if (subcommand.Equal("GETACK") && context.ReplicationStream is not null)
+            {
+                var response = new StringBuilder("*3\r\n");
+                RespWriter.AppendBulkString(response, "REPLCONF");
+                RespWriter.AppendBulkString(response, "ACK");
+                RespWriter.AppendBulkString(response, context.Session.ReplicationOffset.ToString());
+                await context.ReplicationStream.WriteAsync(RespWriter.Encode(response.ToString()));
+                return;
+            }
+
+            if (subcommand.Equal("ACK") && context.Stream is NetworkStream replicaStream &&
+                arguments.Length >= 3 && long.TryParse(Helper.Decode(arguments[2]), out var offset))
+            {
+                context.ReplicationManager.RecordAcknowledgement(replicaStream, offset);
+                return;
+            }
         }
 
         await context.Stream.WriteAsync(RespWriter.OK());
+    }
+}
+
+public sealed class WAITCommand : ICommandHandler
+{
+    public string Name => "WAIT";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 3 ||
+            !int.TryParse(Helper.Decode(arguments[1]), out var requiredReplicas) || requiredReplicas < 0 ||
+            !int.TryParse(Helper.Decode(arguments[2]), out var timeoutMilliseconds) || timeoutMilliseconds < 0)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'wait' command"));
+            return;
+        }
+
+        var acknowledgedReplicas = await context.ReplicationManager.WaitForAcknowledgementsAsync(
+            requiredReplicas,
+            timeoutMilliseconds,
+            context.Session.LastWriteReplicationOffset);
+        await context.Stream.WriteAsync(RespWriter.Encode($":{acknowledgedReplicas}\r\n"));
     }
 }
 
