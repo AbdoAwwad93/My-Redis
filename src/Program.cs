@@ -45,5 +45,6 @@ for (var i = 0; i < args.Length; i++)
 }
 
 var store = new Store(isReplica, masterHost, masterPort, rdbDirectory, rdbFilename);
+RdbLoader.Load(store);
 var server = new Server(store, IPAddress.Any, port);
 await server.RunAsync();

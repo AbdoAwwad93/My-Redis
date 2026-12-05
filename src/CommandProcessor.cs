@@ -21,6 +21,7 @@ public sealed class CommandProcessor
             new GetCommand(),
             new InfoCommand(),
             new ConfigCommand(),
+            new KeysCommand(),
             new INCRCommand(),
             new PushCommand("RPUSH", prepend: false),
             new PushCommand("LPUSH", prepend: true),

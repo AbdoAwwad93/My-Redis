@@ -35,6 +35,8 @@ public class Store
     }
 
     public ConcurrentDictionary<string, string> Keys { get; } = new();
+    public ConcurrentDictionary<string, long> KeyExpirationTimes { get; } = new();
+    public ConcurrentDictionary<string, object> KeyLocks { get; } = new();
     public ConcurrentDictionary<string, List<string>> Lists { get; } = new();
     public ConcurrentDictionary<string, Queue<TaskCompletionSource<string>>> WaitingClients { get; } = new();
     public ConcurrentDictionary<string, object> ListLocks { get; } = new();
@@ -44,6 +46,48 @@ public class Store
     private readonly ConcurrentDictionary<string, long> _keyVersions = new();
 
     public long GetKeyVersion(string key) => _keyVersions.GetValueOrDefault(key);
+
+    public void SetKey(string key, string value, long? expiresAtUnixMilliseconds = null)
+    {
+        var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+        {
+            Keys[key] = value;
+            if (expiresAtUnixMilliseconds is null)
+                KeyExpirationTimes.TryRemove(key, out _);
+            else
+                KeyExpirationTimes[key] = expiresAtUnixMilliseconds.Value;
+
+            MarkKeyModified(key);
+        }
+    }
+
+    public bool TryGetKey(string key, out string value)
+    {
+        var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+        {
+            if (KeyExpirationTimes.TryGetValue(key, out var expiresAt) &&
+                expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            {
+                KeyExpirationTimes.TryRemove(key, out _);
+                if (Keys.TryRemove(key, out _))
+                    MarkKeyModified(key);
+
+                value = string.Empty;
+                return false;
+            }
+
+            return Keys.TryGetValue(key, out value!);
+        }
+    }
+
+    public long? GetKeyExpirationTime(string key)
+    {
+        var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+            return KeyExpirationTimes.TryGetValue(key, out var expiresAt) ? expiresAt : null;
+    }
 
     public void MarkKeyModified(string key) =>
         _keyVersions.AddOrUpdate(key, 1, (_, currentVersion) => currentVersion + 1);

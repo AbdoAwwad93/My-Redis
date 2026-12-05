@@ -45,8 +45,7 @@ public sealed class SetCommand : ICommandHandler
         var value = Helper.Decode(arguments[2]);
         if (arguments.Length == 3)
         {
-            store.Keys[key] = value;
-            store.MarkKeyModified(key);
+            store.SetKey(key, value);
             await stream.WriteAsync(RespWriter.OK());
             return;
         }
@@ -57,22 +56,32 @@ public sealed class SetCommand : ICommandHandler
             await stream.WriteAsync(RespWriter.Error("not supported option"));
             return;
         }
-        if (!int.TryParse(Helper.Decode(arguments[4]), out var time) || time <= 0)
+        if (!long.TryParse(Helper.Decode(arguments[4]), out var time) || time <= 0)
         {
             await stream.WriteAsync(RespWriter.Error("invalid expire value"));
             return;
         }
 
-        store.Keys[key] = value;
-        store.MarkKeyModified(key);
-        await stream.WriteAsync(RespWriter.OK());
-        var delay = option.Equal("PX") ? time : time * 1000;
-        _ = Task.Run(async () =>
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (option.Equal("EX"))
         {
-            await Task.Delay(delay);
-            if (store.Keys.Remove(key, out _))
-                store.MarkKeyModified(key);
-        });
+            if (time > (long.MaxValue - now) / 1000)
+            {
+                await stream.WriteAsync(RespWriter.Error("invalid expire value"));
+                return;
+            }
+            time *= 1000;
+        }
+
+        if (time > long.MaxValue - now)
+        {
+            await stream.WriteAsync(RespWriter.Error("invalid expire value"));
+            return;
+        }
+
+        var expiresAt = now + time;
+        store.SetKey(key, value, expiresAt);
+        await stream.WriteAsync(RespWriter.OK());
     }
 }
 
@@ -91,7 +100,7 @@ public sealed class GetCommand : ICommandHandler
         }
 
         var key = Helper.Decode(arguments[1]);
-        if (!store.Keys.TryGetValue(key, out var value))
+        if (!store.TryGetKey(key, out var value))
         {
             await stream.WriteAsync(RespWriter.Encode("$-1\r\n"));
             return;
@@ -116,7 +125,7 @@ public sealed class TypeCommand : ICommandHandler
         }
 
         var key = Helper.Decode(arguments[1]);
-        var type = store.Keys.ContainsKey(key) ? "string"
+        var type = store.TryGetKey(key, out _) ? "string"
             : store.Streams.ContainsKey(key) ? "stream"
             : "none";
         await stream.WriteAsync(RespWriter.Encode($"+{type}\r\n"));
@@ -164,7 +173,7 @@ public sealed class INCRCommand : ICommandHandler
         }
         var key = Helper.Decode(arguments[1]);
         int num;
-        if (!store.Keys.TryGetValue(key, out var value))
+        if (!store.TryGetKey(key, out var value))
         {
             num = 1;
         }
@@ -177,8 +186,7 @@ public sealed class INCRCommand : ICommandHandler
         {
             num++;
         }
-        store.Keys[key] = num.ToString();
-        store.MarkKeyModified(key);
+        store.SetKey(key, num.ToString(), store.GetKeyExpirationTime(key));
         await stream.WriteAsync(RespWriter.Encode($":{num}\r\n"));
     }
 }
