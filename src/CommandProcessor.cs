@@ -30,6 +30,8 @@ public sealed class CommandProcessor
             new XAddCommand(),
             new XRangeCommand(),
             new XReadCommand(),
+            new REPLCONFCommand(),
+            new PSYNCCommand(),
             new MULTICommand(),
             new WATCHCommand(),
             new UNWATCHCommand(),
