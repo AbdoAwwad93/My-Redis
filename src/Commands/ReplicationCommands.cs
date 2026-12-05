@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using My_Redis.Commands;
 
 namespace My_Redis;
@@ -23,5 +24,11 @@ public sealed class PSYNCCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode(response));
         await context.Stream.WriteAsync(RespWriter.Encode($"${EmptyRdb.Length}\r\n"));
         await context.Stream.WriteAsync(EmptyRdb);
+
+        if (context.Stream is NetworkStream replicaStream)
+        {
+            context.Session.MarkAsReplicationConnection();
+            context.ReplicationManager.RegisterReplica(replicaStream);
+        }
     }
 }

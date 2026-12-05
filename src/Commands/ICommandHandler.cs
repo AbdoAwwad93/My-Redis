@@ -8,10 +8,15 @@ public interface ICommandHandler
     Task ExecuteAsync(byte[][] arguments, CommandContext context);
 }
 
-public sealed class CommandContext(Store store, Stream stream, ClientSession session)
+public sealed class CommandContext(
+    Store store,
+    Stream stream,
+    ClientSession session,
+    ReplicationManager replicationManager)
 {
     public Store Store { get; } = store;
     public Stream Stream { get; } = stream;
     public ClientSession Session { get; } = session;
+    public ReplicationManager ReplicationManager { get; } = replicationManager;
 }
 

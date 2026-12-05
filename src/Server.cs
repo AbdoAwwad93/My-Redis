@@ -9,6 +9,7 @@ public sealed class Server
     private readonly TcpListener _listener;
     private readonly CommandProcessor _commandProcessor;
     private readonly Store _store;
+    private readonly ReplicationManager _replicationManager = new();
     private readonly int _port;
     private TcpClient? _masterConnection;
 
@@ -17,7 +18,7 @@ public sealed class Server
         _store = store;
         _port = port;
         _listener = new TcpListener(address, port);
-        _commandProcessor = new CommandProcessor(store);
+        _commandProcessor = new CommandProcessor(store, _replicationManager);
     }
 
     public async Task RunAsync()
@@ -32,6 +33,17 @@ public sealed class Server
             await SendHandshakeCommandAsync(masterStream, "REPLCONF", "listening-port", _port.ToString());
             await SendHandshakeCommandAsync(masterStream, "REPLCONF", "capa", "psync2");
             await SendCommandAsync(masterStream, "PSYNC", "?", "-1");
+
+            await ReadResponseLineAsync(masterStream);
+            var rdbHeader = await ReadResponseLineAsync(masterStream);
+            if (!rdbHeader.StartsWith('$') ||
+                !int.TryParse(rdbHeader.AsSpan(1), out var rdbLength) || rdbLength < 0)
+            {
+                throw new InvalidDataException("Invalid RDB payload header from master");
+            }
+
+            await ReadExactlyAsync(masterStream, rdbLength);
+            _ = _commandProcessor.ProcessReplicationCommandsAsync(masterStream);
         }
 
         while (true)
@@ -44,7 +56,7 @@ public sealed class Server
     private static async Task SendHandshakeCommandAsync(NetworkStream stream, params string[] arguments)
     {
         await SendCommandAsync(stream, arguments);
-        await ReadResponseAsync(stream);
+        await ReadResponseLineAsync(stream);
     }
 
     private static async Task SendCommandAsync(NetworkStream stream, params string[] arguments)
@@ -56,9 +68,10 @@ public sealed class Server
         await stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 
-    private static async Task ReadResponseAsync(NetworkStream stream)
+    private static async Task<string> ReadResponseLineAsync(NetworkStream stream)
     {
         var buffer = new byte[1];
+        using var line = new MemoryStream();
         var previousWasCarriageReturn = false;
         while (true)
         {
@@ -66,9 +79,26 @@ public sealed class Server
                 throw new EndOfStreamException("Master closed the connection during replication handshake");
 
             if (previousWasCarriageReturn && buffer[0] == (byte)'\n')
-                return;
+            {
+                var bytes = line.ToArray();
+                return Encoding.ASCII.GetString(bytes, 0, bytes.Length - 1);
+            }
 
             previousWasCarriageReturn = buffer[0] == (byte)'\r';
+            line.WriteByte(buffer[0]);
+        }
+    }
+
+    private static async Task ReadExactlyAsync(NetworkStream stream, int length)
+    {
+        var remaining = length;
+        var buffer = new byte[Math.Min(length, 4096)];
+        while (remaining > 0)
+        {
+            var bytesRead = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, remaining)));
+            if (bytesRead == 0)
+                throw new EndOfStreamException("Master closed the connection during RDB transfer");
+            remaining -= bytesRead;
         }
     }
 }

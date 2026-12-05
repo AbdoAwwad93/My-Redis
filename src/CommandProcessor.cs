@@ -8,10 +8,12 @@ public sealed class CommandProcessor
 {
     private readonly Store _store;
     private readonly CommandDispatcher _dispatcher;
+    private readonly ReplicationManager _replicationManager;
 
-    public CommandProcessor(Store store)
+    public CommandProcessor(Store store, ReplicationManager replicationManager)
     {
         _store = store;
+        _replicationManager = replicationManager;
         _dispatcher = new CommandDispatcher();
         _dispatcher.Register(
             new PingCommand(),
@@ -45,13 +47,40 @@ public sealed class CommandProcessor
         var parser = new RespParser(stream);
         var session = new ClientSession();
 
+        try
+        {
+            while (true)
+            {
+                var arguments = await parser.ReadCommandAsync();
+                if (arguments is null)
+                    return;
+
+                var context = new CommandContext(_store, stream, session, _replicationManager);
+                await _dispatcher.ExecuteAsync(arguments, context);
+            }
+        }
+        finally
+        {
+            _replicationManager.RemoveReplica(stream);
+        }
+    }
+
+    public async Task ProcessReplicationCommandsAsync(Stream masterStream)
+    {
+        var parser = new RespParser(masterStream);
+        var session = new ClientSession();
+        session.MarkAsReplicationConnection();
+        using var responseSink = new MemoryStream();
+
         while (true)
         {
             var arguments = await parser.ReadCommandAsync();
             if (arguments is null)
                 return;
 
-            var context = new CommandContext(_store, stream, session);
+            responseSink.SetLength(0);
+            responseSink.Position = 0;
+            var context = new CommandContext(_store, responseSink, session, _replicationManager);
             await _dispatcher.ExecuteAsync(arguments, context);
         }
     }

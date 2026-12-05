@@ -6,6 +6,9 @@ public sealed class ClientSession
     private readonly Dictionary<string, long> _watchedKeyVersions = new(StringComparer.Ordinal);
 
     public bool TransactionActive { get; private set; }
+    public bool IsReplicationConnection { get; private set; }
+
+    public void MarkAsReplicationConnection() => IsReplicationConnection = true;
 
     public bool TryBeginTransaction()
     {

@@ -100,7 +100,8 @@ public sealed class EXECCommand(CommandDispatcher dispatcher) : ICommandHandler
         foreach (var queuedArguments in queuedCommands)
         {
             using var commandResponse = new MemoryStream();
-            var queuedContext = new CommandContext(context.Store, commandResponse, context.Session);
+            var queuedContext = new CommandContext(
+                context.Store, commandResponse, context.Session, context.ReplicationManager);
             await dispatcher.ExecuteAsync(queuedArguments, queuedContext);
 
             commandResponse.Position = 0;

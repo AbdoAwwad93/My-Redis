@@ -6,6 +6,7 @@ namespace My_Redis;
 public sealed class CommandDispatcher
 {
     private readonly Dictionary<string, ICommandHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _writeCommandGate = new(1, 1);
 
     public void Register(params ICommandHandler[] handlers)
     {
@@ -35,10 +36,35 @@ public sealed class CommandDispatcher
             return;
         }
 
-        await handler.ExecuteAsync(arguments, context);
+        var serializeWrite = !context.Session.IsReplicationConnection &&
+                             IsWriteCommand(commandName) && arguments.Length > 1;
+        if (serializeWrite)
+            await _writeCommandGate.WaitAsync();
+
+        try
+        {
+            var modifiedKey = serializeWrite ? Helper.Decode(arguments[1]) : null;
+            var versionBeforeExecution = modifiedKey is null
+                ? 0
+                : context.Store.GetKeyVersion(modifiedKey);
+
+            await handler.ExecuteAsync(arguments, context);
+
+            if (modifiedKey is not null && context.Store.GetKeyVersion(modifiedKey) != versionBeforeExecution)
+                await context.ReplicationManager.PropagateCommandAsync(arguments);
+        }
+        finally
+        {
+            if (serializeWrite)
+                _writeCommandGate.Release();
+        }
     }
 
     private static bool IsTransactionControlCommand(string commandName) =>
         commandName.Equal("MULTI") || commandName.Equal("WATCH") ||
         commandName.Equal("EXEC") || commandName.Equal("DISCARD");
+    private static bool IsWriteCommand(string commandName) =>
+        commandName.Equal("SET") || commandName.Equal("INCR") ||
+        commandName.Equal("LPUSH") || commandName.Equal("RPUSH") ||
+        commandName.Equal("LPOP") || commandName.Equal("XADD");
 }
