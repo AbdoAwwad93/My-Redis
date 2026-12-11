@@ -8,6 +8,7 @@ public sealed class ClientSession
 
     public bool TransactionActive { get; private set; }
     public bool IsReplicationConnection { get; private set; }
+    public bool IsSubscribedMode { get; private set; }
     public long ReplicationOffset { get; private set; }
     public long LastWriteReplicationOffset { get; private set; }
     public int AddSubscribedChannel(string channel)
@@ -15,6 +16,7 @@ public sealed class ClientSession
         lock (_subscribedChannels)
         {
             _subscribedChannels.Add(channel);
+            IsSubscribedMode = true;
             return _subscribedChannels.Count;
         }
     }

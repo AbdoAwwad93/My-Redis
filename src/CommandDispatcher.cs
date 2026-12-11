@@ -7,6 +7,10 @@ public sealed class CommandDispatcher
 {
     private readonly Dictionary<string, ICommandHandler> _handlers = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _writeCommandGate = new(1, 1);
+    private static readonly HashSet<string> SubscribedModeAllowedCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SUBSCRIBE", "UNSUBSCRIBE", "PSUBSCRIBE", "PUNSUBSCRIBE", "PING", "QUIT"
+    };
 
     public void Register(params ICommandHandler[] handlers)
     {
@@ -23,6 +27,13 @@ public sealed class CommandDispatcher
         }
 
         var commandName = Helper.Decode(arguments[0]);
+        if (context.Session.IsSubscribedMode && !SubscribedModeAllowedCommands.Contains(commandName))
+        {
+            await context.Stream.WriteAsync(RespWriter.Error(
+                $"Can't execute '{commandName.ToLowerInvariant()}' in subscribed mode"));
+            return;
+        }
+
         if (context.Session.TransactionActive && !IsTransactionControlCommand(commandName))
         {
             context.Session.QueueCommand(arguments);
@@ -83,4 +94,5 @@ public sealed class CommandDispatcher
     private static bool IsTransactionControlCommand(string commandName) =>
         commandName.Equal("MULTI") || commandName.Equal("WATCH") ||
         commandName.Equal("EXEC") || commandName.Equal("DISCARD");
+
 }

@@ -7,8 +7,13 @@ namespace My_Redis.Commands;
 public sealed class PingCommand : ICommandHandler
 {
     public string Name => "PING";
-    public Task ExecuteAsync(byte[][] arguments, CommandContext context) =>
-        context.Stream.WriteAsync(RespWriter.Encode("+PONG\r\n")).AsTask();
+    public Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        var response = context.Session.IsSubscribedMode
+            ? "*2\r\n$4\r\npong\r\n$0\r\n\r\n"
+            : "+PONG\r\n";
+        return context.Stream.WriteAsync(RespWriter.Encode(response)).AsTask();
+    }
 }
 
 public sealed class EchoCommand : ICommandHandler
