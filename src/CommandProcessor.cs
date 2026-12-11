@@ -33,6 +33,7 @@ public sealed class CommandProcessor
             new XAddCommand(),
             new XRangeCommand(),
             new XReadCommand(),
+            new SubscribeCommand(),
             new REPLCONFCommand(),
             new PSYNCCommand(),
             new WAITCommand(),
@@ -88,6 +89,7 @@ public sealed class CommandProcessor
         }
         finally
         {
+            _store.RemoveSubscriptions(session);
             _replicationManager.RemoveReplica(stream);
         }
     }

@@ -1,0 +1,32 @@
+using System.Text;
+using My_Redis.src.Helper;
+
+namespace My_Redis.Commands;
+
+public sealed class SubscribeCommand : ICommandHandler
+{
+    public string Name => "SUBSCRIBE";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length < 2)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'subscribe' command"));
+            return;
+        }
+
+        var response = new StringBuilder();
+        foreach (var channelArgument in arguments.Skip(1))
+        {
+            var channel = Helper.Decode(channelArgument);
+            var subscriptionCount = context.Store.Subscribe(context.Session, channel);
+
+            response.Append("*3\r\n");
+            RespWriter.AppendBulkString(response, "subscribe");
+            RespWriter.AppendBulkString(response, channel);
+            response.Append(':').Append(subscriptionCount).Append("\r\n");
+        }
+
+        await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
+    }
+}

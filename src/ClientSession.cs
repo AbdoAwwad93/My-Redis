@@ -4,11 +4,30 @@ public sealed class ClientSession
 {
     private readonly Queue<byte[][]> _queuedCommands = new();
     private readonly Dictionary<string, long> _watchedKeyVersions = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _subscribedChannels = new(StringComparer.Ordinal);
 
     public bool TransactionActive { get; private set; }
     public bool IsReplicationConnection { get; private set; }
     public long ReplicationOffset { get; private set; }
     public long LastWriteReplicationOffset { get; private set; }
+    public int AddSubscribedChannel(string channel)
+    {
+        lock (_subscribedChannels)
+        {
+            _subscribedChannels.Add(channel);
+            return _subscribedChannels.Count;
+        }
+    }
+
+    public string[] ClearSubscribedChannels()
+    {
+        lock (_subscribedChannels)
+        {
+            var channels = _subscribedChannels.ToArray();
+            _subscribedChannels.Clear();
+            return channels;
+        }
+    }
 
     public void MarkAsReplicationConnection() => IsReplicationConnection = true;
 

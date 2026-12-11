@@ -55,7 +55,25 @@ public class Store
     public ConcurrentDictionary<string, List<StreamEntry>> Streams { get; } = new();
     public ConcurrentDictionary<string, object> StreamLocks { get; } = new();
     public ConcurrentDictionary<string, List<TaskCompletionSource<bool>>> StreamReadWaiters { get; } = new();
+    public ConcurrentDictionary<string, ConcurrentDictionary<ClientSession, byte>> ChannelSubscribers { get; } = new();
     private readonly ConcurrentDictionary<string, long> _keyVersions = new();
+    public int Subscribe(ClientSession session, string channel)
+    {
+        var subscriptionCount = session.AddSubscribedChannel(channel);
+        var subscribers = ChannelSubscribers.GetOrAdd(
+            channel, _ => new ConcurrentDictionary<ClientSession, byte>());
+        subscribers.TryAdd(session, 0);
+        return subscriptionCount;
+    }
+
+    public void RemoveSubscriptions(ClientSession session)
+    {
+        foreach (var channel in session.ClearSubscribedChannels())
+        {
+            if (ChannelSubscribers.TryGetValue(channel, out var subscribers))
+                subscribers.TryRemove(session, out _);
+        }
+    }
 
     public long GetKeyVersion(string key) => _keyVersions.GetValueOrDefault(key);
 
