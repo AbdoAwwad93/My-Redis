@@ -30,3 +30,41 @@ public sealed class SubscribeCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 }
+public sealed class PublishCommand : ICommandHandler
+{
+    public string Name => "PUBLISH";
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 3)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'publish' command"));
+            return;
+        }
+
+        var channel = Helper.Decode(arguments[1]);
+        var subscribers = context.Store.GetSubscribers(channel);
+        var message = new StringBuilder("*3\r\n");
+        RespWriter.AppendBulkString(message, "message");
+        RespWriter.AppendBulkString(message, channel);
+        RespWriter.AppendBulkString(message, Helper.Decode(arguments[2]));
+        var encodedMessage = RespWriter.Encode(message.ToString());
+
+        foreach (var subscriber in subscribers)
+        {
+            try
+            {
+                await subscriber.SendPubMessageAsync(encodedMessage);
+            }
+            catch (IOException)
+            {
+                context.Store.RemoveSubscriptions(subscriber);
+            }
+            catch (ObjectDisposedException)
+            {
+                context.Store.RemoveSubscriptions(subscriber);
+            }
+        }
+
+        await context.Stream.WriteAsync(RespWriter.Encode($":{subscribers.Length}\r\n"));
+    }
+}

@@ -66,7 +66,7 @@ public sealed class CommandDispatcher
                 : new CommandContext(
                     context.Store, commandResponse, context.Session,
                     context.ReplicationManager, context.ReplicationStream,
-                    context.IsAofReplay);
+                    context.IsAofReplay, context.ClientNetworkStream);
             await handler.ExecuteAsync(arguments, executionContext);
 
             var keyWasModified = modifiedKey is not null &&

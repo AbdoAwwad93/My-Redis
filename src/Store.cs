@@ -66,6 +66,14 @@ public class Store
         return subscriptionCount;
     }
 
+    public int GetSubscriberCount(string channel) =>
+        ChannelSubscribers.TryGetValue(channel, out var subscribers) ? subscribers.Count : 0;
+
+    public ClientSession[] GetSubscribers(string channel) =>
+        ChannelSubscribers.TryGetValue(channel, out var subscribers)
+            ? subscribers.Keys.ToArray()
+            : Array.Empty<ClientSession>();
+
     public void RemoveSubscriptions(ClientSession session)
     {
         foreach (var channel in session.ClearSubscribedChannels())

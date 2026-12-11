@@ -24,7 +24,7 @@ public sealed class REPLCONFCommand : ICommandHandler
                 return;
             }
 
-            if (subcommand.Equal("ACK") && context.Stream is NetworkStream replicaStream &&
+            if (subcommand.Equal("ACK") && context.ClientNetworkStream is { } replicaStream &&
                 arguments.Length >= 3 && long.TryParse(Helper.Decode(arguments[2]), out var offset))
             {
                 context.ReplicationManager.RecordAcknowledgement(replicaStream, offset);
@@ -72,7 +72,7 @@ public sealed class PSYNCCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode($"${EmptyRdb.Length}\r\n"));
         await context.Stream.WriteAsync(EmptyRdb);
 
-        if (context.Stream is NetworkStream replicaStream)
+        if (context.ClientNetworkStream is { } replicaStream)
         {
             context.Session.MarkAsReplicationConnection();
             context.ReplicationManager.RegisterReplica(replicaStream);

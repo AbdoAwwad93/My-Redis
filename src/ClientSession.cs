@@ -5,6 +5,7 @@ public sealed class ClientSession
     private readonly Queue<byte[][]> _queuedCommands = new();
     private readonly Dictionary<string, long> _watchedKeyVersions = new(StringComparer.Ordinal);
     private readonly HashSet<string> _subscribedChannels = new(StringComparer.Ordinal);
+    private Stream? _clientOutputStream;
 
     public bool TransactionActive { get; private set; }
     public bool IsReplicationConnection { get; private set; }
@@ -19,6 +20,18 @@ public sealed class ClientSession
             IsSubscribedMode = true;
             return _subscribedChannels.Count;
         }
+    }
+
+    public Stream AttachClientOutputStream(Stream stream)
+    {
+        _clientOutputStream = new SynchronizedWriteStream(stream);
+        return _clientOutputStream;
+    }
+
+    public async Task SendPubMessageAsync(byte[] message)
+    {
+        if (_clientOutputStream is not null)
+            await _clientOutputStream.WriteAsync(message.AsMemory());
     }
 
     public string[] ClearSubscribedChannels()

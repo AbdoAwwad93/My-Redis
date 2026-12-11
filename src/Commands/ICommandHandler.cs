@@ -1,4 +1,5 @@
 using My_Redis;
+using System.Net.Sockets;
 
 namespace My_Redis.Commands;
 
@@ -17,7 +18,8 @@ public sealed class CommandContext(
     ClientSession session,
     ReplicationManager replicationManager,
     Stream? replicationStream = null,
-    bool isAofReplay = false)
+    bool isAofReplay = false,
+    NetworkStream? clientNetworkStream = null)
 {
     public Store Store { get; } = store;
     public Stream Stream { get; } = stream;
@@ -25,5 +27,6 @@ public sealed class CommandContext(
     public ReplicationManager ReplicationManager { get; } = replicationManager;
     public Stream? ReplicationStream { get; } = replicationStream;
     public bool IsAofReplay { get; } = isAofReplay;
+    public NetworkStream? ClientNetworkStream { get; } = clientNetworkStream;
 }
 

@@ -34,6 +34,7 @@ public sealed class CommandProcessor
             new XRangeCommand(),
             new XReadCommand(),
             new SubscribeCommand(),
+            new PublishCommand(),
             new REPLCONFCommand(),
             new PSYNCCommand(),
             new WAITCommand(),
@@ -71,9 +72,10 @@ public sealed class CommandProcessor
 
     public async Task HandleClientAsync(Socket client)
     {
-        using var stream = new NetworkStream(client);
-        var parser = new RespParser(stream);
+        using var networkStream = new NetworkStream(client);
         var session = new ClientSession();
+        var responseStream = session.AttachClientOutputStream(networkStream);
+        var parser = new RespParser(networkStream);
 
         try
         {
@@ -83,14 +85,16 @@ public sealed class CommandProcessor
                 if (arguments is null)
                     return;
 
-                var context = new CommandContext(_store, stream, session, _replicationManager);
+                var context = new CommandContext(
+                    _store, responseStream, session, _replicationManager,
+                    clientNetworkStream: networkStream);
                 await _dispatcher.ExecuteAsync(arguments, context);
             }
         }
         finally
         {
             _store.RemoveSubscriptions(session);
-            _replicationManager.RemoveReplica(stream);
+            _replicationManager.RemoveReplica(networkStream);
         }
     }
 
