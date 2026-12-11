@@ -24,6 +24,14 @@ public sealed class ConfigCommand : ICommandHandler
                 pairs.Add(("dir", context.Store.RdbDirectory));
             else if (requestedName.Equal("dbfilename"))
                 pairs.Add(("dbfilename", context.Store.RdbFilename));
+            else if (requestedName.Equal("appendonly"))
+                pairs.Add(("appendonly", context.Store.AppendOnly));
+            else if (requestedName.Equal("appenddirname"))
+                pairs.Add(("appenddirname", context.Store.AppendDirectoryName));
+            else if (requestedName.Equal("appendfilename"))
+                pairs.Add(("appendfilename", context.Store.AppendFilename));
+            else if (requestedName.Equal("appendfsync"))
+                pairs.Add(("appendfsync", context.Store.AppendFsync));
         }
 
         var response = new StringBuilder($"*{pairs.Count * 2}\r\n");

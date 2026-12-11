@@ -27,7 +27,7 @@ public sealed class EchoCommand : ICommandHandler
     }
 }
 
-public sealed class SetCommand : ICommandHandler
+public sealed class SetCommand : IWriteCommandHandler
 {
     public string Name => "SET";
 
@@ -158,7 +158,7 @@ public sealed class InfoCommand : ICommandHandler
     }
 }
 
-public sealed class INCRCommand : ICommandHandler
+public sealed class INCRCommand : IWriteCommandHandler
 {
     public string Name => "INCR";
 

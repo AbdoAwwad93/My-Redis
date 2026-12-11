@@ -4,7 +4,7 @@ using My_Redis.src.Helper;
 
 namespace My_Redis.Commands;
 
-public sealed class PushCommand : ICommandHandler
+public sealed class PushCommand : IWriteCommandHandler
 {
     private readonly bool _prepend;
     public string Name { get; }
@@ -136,7 +136,7 @@ public sealed class LLenCommand : ICommandHandler
     }
 }
 
-public sealed class LPopCommand : ICommandHandler
+public sealed class LPopCommand : IWriteCommandHandler
 {
     public string Name => "LPOP";
 

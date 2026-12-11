@@ -4,7 +4,7 @@ using My_Redis.src.Helper;
 
 namespace My_Redis.Commands;
 
-public sealed class XAddCommand : ICommandHandler
+public sealed class XAddCommand : IWriteCommandHandler
 {
     public string Name => "XADD";
 

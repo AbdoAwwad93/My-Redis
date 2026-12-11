@@ -7,6 +7,10 @@ string? masterHost = null;
 int? masterPort = null;
 var rdbDirectory = Directory.GetCurrentDirectory();
 var rdbFilename = "dump.rdb";
+var appendOnly = "no";
+var appendDirectoryName = "appendonlydir";
+var appendFilename = "appendonly.aof";
+var appendFsync = "everysec";
 for (var i = 0; i < args.Length; i++)
 {
     switch (args[i])
@@ -41,10 +45,35 @@ for (var i = 0; i < args.Length; i++)
                 throw new ArgumentException("--dbfilename must be followed by a filename");
             rdbFilename = args[++i];
             break;
+        case "--appendonly":
+            if (i + 1 >= args.Length)
+                throw new ArgumentException("--appendonly must be followed by a value");
+            appendOnly = args[++i];
+            break;
+        case "--appenddirname":
+            if (i + 1 >= args.Length)
+                throw new ArgumentException("--appenddirname must be followed by a directory name");
+            appendDirectoryName = args[++i];
+            break;
+        case "--appendfilename":
+            if (i + 1 >= args.Length)
+                throw new ArgumentException("--appendfilename must be followed by a filename");
+            appendFilename = args[++i];
+            break;
+        case "--appendfsync":
+            if (i + 1 >= args.Length)
+                throw new ArgumentException("--appendfsync must be followed by a value");
+            appendFsync = args[++i];
+            break;
     }
 }
 
-var store = new Store(isReplica, masterHost, masterPort, rdbDirectory, rdbFilename);
+var store = new Store(
+    isReplica, masterHost, masterPort, rdbDirectory, rdbFilename,
+    appendOnly, appendDirectoryName, appendFilename, appendFsync);
+
+AofPersistence.Initialize(store);
+
 RdbLoader.Load(store);
 var server = new Server(store, IPAddress.Any, port);
 await server.RunAsync();

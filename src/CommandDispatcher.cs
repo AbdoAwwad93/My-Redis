@@ -37,10 +37,11 @@ public sealed class CommandDispatcher
         }
 
         var serializeWrite = !context.Session.IsReplicationConnection &&
-                             IsWriteCommand(commandName) && arguments.Length > 1;
+                             handler is IWriteCommandHandler && arguments.Length > 1;
         if (serializeWrite)
             await _writeCommandGate.WaitAsync();
 
+        using var commandResponse = serializeWrite ? new MemoryStream() : null;
         try
         {
             var modifiedKey = serializeWrite ? Helper.Decode(arguments[1]) : null;
@@ -48,9 +49,25 @@ public sealed class CommandDispatcher
                 ? 0
                 : context.Store.GetKeyVersion(modifiedKey);
 
-            await handler.ExecuteAsync(arguments, context);
+            var executionContext = commandResponse is null
+                ? context
+                : new CommandContext(
+                    context.Store, commandResponse, context.Session,
+                    context.ReplicationManager, context.ReplicationStream);
+            await handler.ExecuteAsync(arguments, executionContext);
 
-            if (modifiedKey is not null && context.Store.GetKeyVersion(modifiedKey) != versionBeforeExecution)
+            var keyWasModified = modifiedKey is not null &&
+                                 context.Store.GetKeyVersion(modifiedKey) != versionBeforeExecution;
+            if (keyWasModified)
+                await AofPersistence.AppendCommandAsync(arguments, context.Store);
+
+            if (commandResponse is not null)
+            {
+                commandResponse.Position = 0;
+                await commandResponse.CopyToAsync(context.Stream);
+            }
+
+            if (keyWasModified)
                 await context.ReplicationManager.PropagateCommandAsync(
                     arguments, context.Store, context.Session);
         }
@@ -64,8 +81,4 @@ public sealed class CommandDispatcher
     private static bool IsTransactionControlCommand(string commandName) =>
         commandName.Equal("MULTI") || commandName.Equal("WATCH") ||
         commandName.Equal("EXEC") || commandName.Equal("DISCARD");
-    private static bool IsWriteCommand(string commandName) =>
-        commandName.Equal("SET") || commandName.Equal("INCR") ||
-        commandName.Equal("LPUSH") || commandName.Equal("RPUSH") ||
-        commandName.Equal("LPOP") || commandName.Equal("XADD");
 }

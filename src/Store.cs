@@ -13,6 +13,10 @@ public class Store
     public int? MasterPort { get; }
     public string RdbDirectory { get; }
     public string RdbFilename { get; }
+    public string AppendOnly { get; }
+    public string AppendDirectoryName { get; }
+    public string AppendFilename { get; }
+    public string AppendFsync { get; }
     public string MasterReplicationId { get; } =
         RandomNumberGenerator.GetString(ReplicationIdCharacters, 40);
     public long MasterReplicationOffset => Interlocked.Read(ref _masterReplicationOffset);
@@ -25,13 +29,21 @@ public class Store
         string? masterHost = null,
         int? masterPort = null,
         string? rdbDirectory = null,
-        string rdbFilename = "dump.rdb")
+        string rdbFilename = "dump.rdb",
+        string appendOnly = "no",
+        string appendDirectoryName = "appendonlydir",
+        string appendFilename = "appendonly.aof",
+        string appendFsync = "everysec")
     {
         IsReplica = isReplica;
         MasterHost = masterHost;
         MasterPort = masterPort;
         RdbDirectory = rdbDirectory ?? Directory.GetCurrentDirectory();
         RdbFilename = rdbFilename;
+        AppendOnly = appendOnly;
+        AppendDirectoryName = appendDirectoryName;
+        AppendFilename = appendFilename;
+        AppendFsync = appendFsync;
     }
 
     public ConcurrentDictionary<string, string> Keys { get; } = new();

@@ -7,6 +7,9 @@ public interface ICommandHandler
     string Name { get; }
     Task ExecuteAsync(byte[][] arguments, CommandContext context);
 }
+public interface IWriteCommandHandler : ICommandHandler
+{
+}
 
 public sealed class CommandContext(
     Store store,
