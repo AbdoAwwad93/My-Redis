@@ -42,6 +42,31 @@ public sealed class CommandProcessor
             new DISCARDCommand(),
             new EXECCommand(_dispatcher));
     }
+    public async Task ReplayAofAsync()
+    {
+        if (!_store.AppendOnly.Equal("yes"))
+            return;
+
+        var aofPath = AofPersistence.GetActiveIncrementalFilePath(_store);
+        await using var file = File.OpenRead(aofPath);
+        var parser = new RespParser(file);
+        var session = new ClientSession();
+        using var responseSink = new MemoryStream();
+
+        while (true)
+        {
+            var arguments = await parser.ReadCommandAsync();
+            if (arguments is null)
+                return;
+
+            responseSink.SetLength(0);
+            responseSink.Position = 0;
+            var context = new CommandContext(
+                _store, responseSink, session, _replicationManager,
+                isAofReplay: true);
+            await _dispatcher.ExecuteAsync(arguments, context);
+        }
+    }
 
     public async Task HandleClientAsync(Socket client)
     {

@@ -36,7 +36,8 @@ public sealed class CommandDispatcher
             return;
         }
 
-        var serializeWrite = !context.Session.IsReplicationConnection &&
+        var serializeWrite = !context.IsAofReplay &&
+                             !context.Session.IsReplicationConnection &&
                              handler is IWriteCommandHandler && arguments.Length > 1;
         if (serializeWrite)
             await _writeCommandGate.WaitAsync();
@@ -53,7 +54,8 @@ public sealed class CommandDispatcher
                 ? context
                 : new CommandContext(
                     context.Store, commandResponse, context.Session,
-                    context.ReplicationManager, context.ReplicationStream);
+                    context.ReplicationManager, context.ReplicationStream,
+                    context.IsAofReplay);
             await handler.ExecuteAsync(arguments, executionContext);
 
             var keyWasModified = modifiedKey is not null &&

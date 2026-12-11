@@ -23,6 +23,7 @@ public sealed class Server
 
     public async Task RunAsync()
     {
+        await _commandProcessor.ReplayAofAsync();
         _listener.Start();
         if (_store.IsReplica)
         {

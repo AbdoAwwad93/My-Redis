@@ -16,12 +16,14 @@ public sealed class CommandContext(
     Stream stream,
     ClientSession session,
     ReplicationManager replicationManager,
-    Stream? replicationStream = null)
+    Stream? replicationStream = null,
+    bool isAofReplay = false)
 {
     public Store Store { get; } = store;
     public Stream Stream { get; } = stream;
     public ClientSession Session { get; } = session;
     public ReplicationManager ReplicationManager { get; } = replicationManager;
     public Stream? ReplicationStream { get; } = replicationStream;
+    public bool IsAofReplay { get; } = isAofReplay;
 }
 

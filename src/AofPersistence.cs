@@ -19,7 +19,7 @@ public static class AofPersistence
             File.WriteAllText(manifestPath, manifest, new UTF8Encoding(false));
         }
 
-        var activeFile = GetActiveIncrementalFilePath(store, manifestPath);
+        var activeFile = GetActiveIncrementalFilePath(store);
         using var file = File.Open(activeFile, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite);
     }
 
@@ -30,7 +30,7 @@ public static class AofPersistence
 
         var directory = Path.Combine(store.RdbDirectory, store.AppendDirectoryName);
         var manifestPath = Path.Combine(directory, $"{store.AppendFilename}.manifest");
-        var activeFile = GetActiveIncrementalFilePath(store, manifestPath);
+        var activeFile = GetActiveIncrementalFilePath(store);
         var encodedCommand = EncodeCommand(arguments);
 
         await using var file = new FileStream(
@@ -45,8 +45,10 @@ public static class AofPersistence
         }
     }
 
-    private static string GetActiveIncrementalFilePath(Store store, string manifestPath)
+    public static string GetActiveIncrementalFilePath(Store store)
     {
+        var manifestPath = Path.Combine(store.RdbDirectory,store.AppendDirectoryName,
+            $"{store.AppendFilename}.manifest");
         if (!File.Exists(manifestPath))
             throw new FileNotFoundException("AOF manifest was not found", manifestPath);
 
