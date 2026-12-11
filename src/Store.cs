@@ -65,6 +65,13 @@ public class Store
         subscribers.TryAdd(session, 0);
         return subscriptionCount;
     }
+    public int Unsubscribe(ClientSession session, string channel)
+    {
+        var subscriptionCount = session.RemoveSubscribedChannel(channel);
+        if (ChannelSubscribers.TryGetValue(channel, out var subscribers))
+            subscribers.TryRemove(session, out _);
+        return subscriptionCount;
+    }
 
     public int GetSubscriberCount(string channel) =>
         ChannelSubscribers.TryGetValue(channel, out var subscribers) ? subscribers.Count : 0;

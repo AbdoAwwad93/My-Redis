@@ -30,6 +30,38 @@ public sealed class SubscribeCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 }
+public sealed class UnsubscribeCommand : ICommandHandler
+{
+    public string Name => "UNSUBSCRIBE";
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        var channels = arguments.Length == 1
+            ? context.Session.GetSubscribedChannels()
+            : arguments.Skip(1).Select(Helper.Decode).ToArray();
+
+        var response = new StringBuilder();
+        if (channels.Length == 0)
+        {
+            response.Append("*3\r\n");
+            RespWriter.AppendBulkString(response, "unsubscribe");
+            response.Append("$-1\r\n");
+            response.Append(":0\r\n");
+        }
+        else
+        {
+            foreach (var channel in channels)
+            {
+                var subscriptionCount = context.Store.Unsubscribe(context.Session, channel);
+                response.Append("*3\r\n");
+                RespWriter.AppendBulkString(response, "unsubscribe");
+                RespWriter.AppendBulkString(response, channel);
+                response.Append(':').Append(subscriptionCount).Append("\r\n");
+            }
+        }
+
+        await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
+    }
+}
 public sealed class PublishCommand : ICommandHandler
 {
     public string Name => "PUBLISH";

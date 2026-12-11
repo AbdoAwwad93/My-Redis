@@ -21,6 +21,21 @@ public sealed class ClientSession
             return _subscribedChannels.Count;
         }
     }
+    public int RemoveSubscribedChannel(string channel)
+    {
+        lock (_subscribedChannels)
+        {
+            _subscribedChannels.Remove(channel);
+            IsSubscribedMode = _subscribedChannels.Count > 0;
+            return _subscribedChannels.Count;
+        }
+    }
+
+    public string[] GetSubscribedChannels()
+    {
+        lock (_subscribedChannels)
+            return _subscribedChannels.ToArray();
+    }
 
     public Stream AttachClientOutputStream(Stream stream)
     {
@@ -40,6 +55,7 @@ public sealed class ClientSession
         {
             var channels = _subscribedChannels.ToArray();
             _subscribedChannels.Clear();
+            IsSubscribedMode = false;
             return channels;
         }
     }

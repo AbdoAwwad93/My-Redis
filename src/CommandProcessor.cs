@@ -34,6 +34,7 @@ public sealed class CommandProcessor
             new XRangeCommand(),
             new XReadCommand(),
             new SubscribeCommand(),
+            new UnsubscribeCommand(),
             new PublishCommand(),
             new REPLCONFCommand(),
             new PSYNCCommand(),
