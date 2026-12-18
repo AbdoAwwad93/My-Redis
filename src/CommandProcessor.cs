@@ -35,6 +35,7 @@ public sealed class CommandProcessor
             new GetCommand(),
             new StrLenCommand(),
             new InfoCommand(),
+            new AclCommand(),
             new ConfigCommand(),
             new KeysCommand(),
             new INCRCommand(),
