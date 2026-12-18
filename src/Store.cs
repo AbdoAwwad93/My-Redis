@@ -240,6 +240,22 @@ public class Store
             return previousBit;
         }
     }
+    public int GetBit(string key, long offset)
+    {
+        var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+        {
+            if (!TryGetKeyBytesLocked(key, out var value))
+                return 0;
+
+            var byteIndex = offset / 8;
+            if (byteIndex >= value.Length)
+                return 0;
+
+            var bitMask = (byte)(1 << (7 - (int)(offset % 8)));
+            return (value[byteIndex] & bitMask) == 0 ? 0 : 1;
+        }
+    }
 
     private bool TryGetKeyBytesLocked(string key, out byte[] value)
     {
