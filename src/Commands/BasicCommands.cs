@@ -105,13 +105,13 @@ public sealed class GetCommand : ICommandHandler
         }
 
         var key = Helper.Decode(arguments[1]);
-        if (!store.TryGetKey(key, out var value))
+        if (!store.TryGetKeyBytes(key, out var value))
         {
             await stream.WriteAsync(RespWriter.Encode("$-1\r\n"));
             return;
         }
 
-        await stream.WriteAsync(RespWriter.Encode($"${Encoding.UTF8.GetByteCount(value)}\r\n{value}\r\n"));
+        await stream.WriteAsync(RespWriter.BulkString(value));
     }
 }
 

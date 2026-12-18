@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace My_Redis;
 
@@ -46,7 +47,7 @@ public class Store
         AppendFsync = appendFsync;
     }
 
-    public ConcurrentDictionary<string, string> Keys { get; } = new();
+    public ConcurrentDictionary<string, byte[]> Keys { get; } = new();
     public ConcurrentDictionary<string, long> KeyExpirationTimes { get; } = new();
     public ConcurrentDictionary<string, object> KeyLocks { get; } = new();
     public ConcurrentDictionary<string, List<string>> Lists { get; } = new();
@@ -169,11 +170,14 @@ public class Store
     public long GetKeyVersion(string key) => _keyVersions.GetValueOrDefault(key);
 
     public void SetKey(string key, string value, long? expiresAtUnixMilliseconds = null)
+        => SetKey(key, Encoding.UTF8.GetBytes(value), expiresAtUnixMilliseconds);
+
+    public void SetKey(string key, byte[] value, long? expiresAtUnixMilliseconds = null)
     {
         var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
         lock (keyLock)
         {
-            Keys[key] = value;
+            Keys[key] = value.ToArray();
             if (expiresAtUnixMilliseconds is null)
                 KeyExpirationTimes.TryRemove(key, out _);
             else
@@ -185,22 +189,69 @@ public class Store
 
     public bool TryGetKey(string key, out string value)
     {
+        if (!TryGetKeyBytes(key, out var valueBytes))
+        {
+            value = string.Empty;
+            return false;
+        }
+
+        value = Encoding.UTF8.GetString(valueBytes);
+        return true;
+    }
+
+    public bool TryGetKeyBytes(string key, out byte[] value)
+    {
         var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
         lock (keyLock)
         {
-            if (KeyExpirationTimes.TryGetValue(key, out var expiresAt) &&
-                expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+            if (!TryGetKeyBytesLocked(key, out var storedValue))
             {
-                KeyExpirationTimes.TryRemove(key, out _);
-                if (Keys.TryRemove(key, out _))
-                    MarkKeyModified(key);
-
-                value = string.Empty;
+                value = Array.Empty<byte>();
                 return false;
             }
 
-            return Keys.TryGetValue(key, out value!);
+            value = storedValue.ToArray();
+            return true;
         }
+    }
+
+    public int SetBit(string key, long offset, int bit)
+    {
+        var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+        {
+            if (!TryGetKeyBytesLocked(key, out var value))
+                value = Array.Empty<byte>();
+
+            var byteIndex = (int)(offset / 8);
+            var requiredLength = byteIndex + 1;
+            if (value.Length < requiredLength)
+                Array.Resize(ref value, requiredLength);
+
+            var bitMask = (byte)(1 << (7 - (int)(offset % 8)));
+            var previousBit = (value[byteIndex] & bitMask) == 0 ? 0 : 1;
+            if (bit == 1)
+                value[byteIndex] |= bitMask;
+            else
+                value[byteIndex] &= (byte)~bitMask;
+
+            Keys[key] = value;
+            MarkKeyModified(key);
+            return previousBit;
+        }
+    }
+
+    private bool TryGetKeyBytesLocked(string key, out byte[] value)
+    {
+        if (KeyExpirationTimes.TryGetValue(key, out var expiresAt) &&
+            expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            KeyExpirationTimes.TryRemove(key, out _);
+            if (Keys.TryRemove(key, out _))
+                MarkKeyModified(key);
+        }
+
+        return Keys.TryGetValue(key, out value!);
     }
 
     public long? GetKeyExpirationTime(string key)

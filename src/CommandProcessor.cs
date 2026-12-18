@@ -18,6 +18,7 @@ public sealed class CommandProcessor
             new PingCommand(),
             new EchoCommand(),
             new SetCommand(),
+            new SetBitCommand(),
             new ZAddCommand(),
             new ZRankCommand(),
             new ZRangeCommand(),
