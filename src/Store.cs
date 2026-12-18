@@ -9,6 +9,9 @@ public class Store
 {
     private const string ReplicationIdCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private long _masterReplicationOffset;
+    private readonly object _defaultUserAclLock = new();
+    private readonly HashSet<string> _defaultUserPasswordHashes = new(StringComparer.Ordinal);
+    private bool _defaultUserNoPass = true;
 
     public bool IsReplica { get; }
     public string? MasterHost { get; }
@@ -25,6 +28,22 @@ public class Store
 
     public long AdvanceMasterReplicationOffset(long byteCount) =>
         Interlocked.Add(ref _masterReplicationOffset, byteCount);
+
+    public (bool NoPass, string[] PasswordHashes) GetDefaultUserAclState()
+    {
+        lock (_defaultUserAclLock)
+            return (_defaultUserNoPass, _defaultUserPasswordHashes.ToArray());
+    }
+
+    public void AddDefaultUserPassword(string password)
+    {
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
+        lock (_defaultUserAclLock)
+        {
+            _defaultUserPasswordHashes.Add(hash);
+            _defaultUserNoPass = false;
+        }
+    }
 
     public Store(
         bool isReplica = false,
