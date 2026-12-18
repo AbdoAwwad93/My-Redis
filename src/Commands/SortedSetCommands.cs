@@ -91,3 +91,30 @@ public sealed class ZCardCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode($":{cardinality}\r\n"));
     }
 }
+public sealed class ZScoreCommand : ICommandHandler
+{
+    public string Name => "ZSCORE";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 3)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'zscore' command"));
+            return;
+        }
+
+        var key = Helper.Decode(arguments[1]);
+        var member = Helper.Decode(arguments[2]);
+        var score = context.Store.GetSortedSetMemberScore(key, member);
+        if (score is null)
+        {
+            await context.Stream.WriteAsync(RespWriter.Encode("$-1\r\n"));
+            return;
+        }
+
+        var response = new StringBuilder();
+        RespWriter.AppendBulkString(
+            response, score.Value.ToString("G", CultureInfo.InvariantCulture));
+        await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
+    }
+}

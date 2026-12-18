@@ -117,6 +117,15 @@ public class Store
         lock (keyLock)
             return sortedSet.Count;
     }
+    public double? GetSortedSetMemberScore(string key, string member)
+    {
+        if (!SortedSets.TryGetValue(key, out var sortedSet))
+            return null;
+
+        var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+            return sortedSet.GetScore(member);
+    }
 
     public ClientSession[] GetSubscribers(string channel) =>
         ChannelSubscribers.TryGetValue(channel, out var subscribers)
