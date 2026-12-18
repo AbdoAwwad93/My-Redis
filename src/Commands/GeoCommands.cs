@@ -3,7 +3,7 @@ using My_Redis.src.Helper;
 
 namespace My_Redis.Commands;
 
-public sealed class GeoAddCommand : ICommandHandler
+public sealed class GeoAddCommand : IWriteCommandHandler
 {
     public string Name => "GEOADD";
 
@@ -37,6 +37,10 @@ public sealed class GeoAddCommand : ICommandHandler
             return;
         }
 
-        await context.Stream.WriteAsync(RespWriter.Encode(":1\r\n"));
+        var key = Helper.Decode(arguments[1]);
+        var member = Helper.Decode(arguments[4]);
+        var score = GeoScoreEncoder.Calculate(longitude, latitude);
+        var addedMembers = context.Store.AddSortedSetMember(key, score, member);
+        await context.Stream.WriteAsync(RespWriter.Encode($":{addedMembers}\r\n"));
     }
 }
