@@ -21,6 +21,7 @@ public sealed class CommandProcessor
             new ZAddCommand(),
             new ZRankCommand(),
             new ZRangeCommand(),
+            new ZCardCommand(),
             new GetCommand(),
             new InfoCommand(),
             new ConfigCommand(),

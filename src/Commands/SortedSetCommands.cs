@@ -74,3 +74,20 @@ public sealed class ZRangeCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 }
+public sealed class ZCardCommand : ICommandHandler
+{
+    public string Name => "ZCARD";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 2)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'zcard' command"));
+            return;
+        }
+
+        var key = Helper.Decode(arguments[1]);
+        var cardinality = context.Store.GetSortedSetCardinality(key);
+        await context.Stream.WriteAsync(RespWriter.Encode($":{cardinality}\r\n"));
+    }
+}
