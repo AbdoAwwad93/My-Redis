@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -262,6 +263,38 @@ public class Store
         lock (keyLock)
             return TryGetKeyBytesLocked(key, out var value) ? value.Length : 0;
     }
+    public long GetBitCount(string key, long? start = null, long? end = null, bool bitMode = false)
+    {
+        var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+        {
+            if (!TryGetKeyBytesLocked(key, out var value) || value.Length == 0)
+                return 0;
+
+            var totalBits = (long)value.Length * 8;
+            if (start is null && end is null)
+                return CountSetBits(value, 0, totalBits - 1);
+
+            var unitCount = bitMode ? totalBits : value.Length;
+            var first = start!.Value;
+            var last = end!.Value;
+            if (first < 0)
+                first += unitCount;
+            if (last < 0)
+                last += unitCount;
+
+            if (first < 0)
+                first = 0;
+            if (first >= unitCount || first > last || last < 0)
+                return 0;
+            if (last >= unitCount)
+                last = unitCount - 1;
+
+            var firstBit = bitMode ? first : first * 8;
+            var lastBit = bitMode ? last : (last + 1) * 8 - 1;
+            return CountSetBits(value, firstBit, lastBit);
+        }
+    }
 
     private bool TryGetKeyBytesLocked(string key, out byte[] value)
     {
@@ -274,6 +307,22 @@ public class Store
         }
 
         return Keys.TryGetValue(key, out value!);
+    }
+    private static long CountSetBits(byte[] value, long firstBit, long lastBit)
+    {
+        long count = 0;
+        var firstByte = firstBit / 8;
+        var lastByte = lastBit / 8;
+
+        for (var byteIndex = firstByte; byteIndex <= lastByte; byteIndex++)
+        {
+            var firstPosition = byteIndex == firstByte ? (int)(firstBit % 8) : 0;
+            var lastPosition = byteIndex == lastByte ? (int)(lastBit % 8) : 7;
+            var mask = (byte)((0xFF >> firstPosition) & (0xFF << (7 - lastPosition)));
+            count += BitOperations.PopCount((uint)(value[(int)byteIndex] & mask));
+        }
+
+        return count;
     }
 
     public long? GetKeyExpirationTime(string key)

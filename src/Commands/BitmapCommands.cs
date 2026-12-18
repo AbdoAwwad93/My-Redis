@@ -61,3 +61,51 @@ public sealed class GetBitCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode($":{bit}\r\n"));
     }
 }
+
+public sealed class BitCountCommand : ICommandHandler
+{
+    public string Name => "BITCOUNT";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length is not (2 or 4 or 5))
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("syntax error"));
+            return;
+        }
+
+        long? start = null;
+        long? end = null;
+        var bitMode = false;
+        if (arguments.Length >= 4)
+        {
+            if (!long.TryParse(Helper.Decode(arguments[2]), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out var parsedStart) ||
+                !long.TryParse(Helper.Decode(arguments[3]), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out var parsedEnd))
+            {
+                await context.Stream.WriteAsync(RespWriter.Error("syntax error"));
+                return;
+            }
+
+            start = parsedStart;
+            end = parsedEnd;
+
+            if (arguments.Length == 5)
+            {
+                var unit = Helper.Decode(arguments[4]);
+                if (unit.Equals("BIT", StringComparison.OrdinalIgnoreCase))
+                    bitMode = true;
+                else if (!unit.Equals("BYTE", StringComparison.OrdinalIgnoreCase))
+                {
+                    await context.Stream.WriteAsync(RespWriter.Error("syntax error"));
+                    return;
+                }
+            }
+        }
+
+        var key = Helper.Decode(arguments[1]);
+        var count = context.Store.GetBitCount(key, start, end, bitMode);
+        await context.Stream.WriteAsync(RespWriter.Encode($":{count}\r\n"));
+    }
+}
