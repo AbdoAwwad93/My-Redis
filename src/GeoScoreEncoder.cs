@@ -38,18 +38,43 @@ public static class GeoScoreEncoder
     {
         var first = Decode(firstScore);
         var second = Decode(secondScore);
-        var firstLatitude = DegreesToRadians(first.Latitude);
-        var secondLatitude = DegreesToRadians(second.Latitude);
-        var latitudeDifference = secondLatitude - firstLatitude;
-        var longitudeDifference = DegreesToRadians(second.Longitude - first.Longitude);
+        return DistanceMeters(first.Longitude, first.Latitude, second.Longitude, second.Latitude);
+    }
+
+    public static double DistanceMeters(
+        double firstLongitude, double firstLatitude, double secondLongitude, double secondLatitude)
+    {
+        var firstLatitudeRadians = DegreesToRadians(firstLatitude);
+        var secondLatitudeRadians = DegreesToRadians(secondLatitude);
+        var latitudeDifference = secondLatitudeRadians - firstLatitudeRadians;
+        var longitudeDifference = DegreesToRadians(secondLongitude - firstLongitude);
 
         var latitudeSin = Math.Sin(latitudeDifference / 2);
         var longitudeSin = Math.Sin(longitudeDifference / 2);
         var haversine = latitudeSin * latitudeSin +
-            Math.Cos(firstLatitude) * Math.Cos(secondLatitude) * longitudeSin * longitudeSin;
+            Math.Cos(firstLatitudeRadians) * Math.Cos(secondLatitudeRadians) * longitudeSin * longitudeSin;
         var centralAngle = 2 * Math.Atan2(Math.Sqrt(haversine), Math.Sqrt(1 - haversine));
 
         return EarthRadiusMeters * centralAngle;
+    }
+
+    public static bool TryGetDistanceUnitDivisor(string unit, out double divisor)
+    {
+        if (unit.Equal("m"))
+            divisor = 1;
+        else if (unit.Equal("km"))
+            divisor = 1_000;
+        else if (unit.Equal("mi"))
+            divisor = 1_609.344;
+        else if (unit.Equal("ft"))
+            divisor = 0.3048;
+        else
+        {
+            divisor = 0;
+            return false;
+        }
+
+        return true;
     }
     private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180;
 

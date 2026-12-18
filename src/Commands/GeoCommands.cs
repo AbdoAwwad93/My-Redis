@@ -104,16 +104,7 @@ public sealed class GeoDistCommand : ICommandHandler
         }
 
         var unit = arguments.Length == 5 ? Helper.Decode(arguments[4]) : "m";
-        var unitDivisor = unit switch
-        {
-            var value when value.Equal("m") => 1d,
-            var value when value.Equal("km") => 1_000d,
-            var value when value.Equal("mi") => 1_609.344d,
-            var value when value.Equal("ft") => 0.3048d,
-            _ => 0d
-        };
-
-        if (unitDivisor == 0)
+        if (!GeoScoreEncoder.TryGetDistanceUnitDivisor(unit, out var unitDivisor))
         {
             await context.Stream.WriteAsync(RespWriter.Error("unsupported unit provided. please use m, km, ft, mi"));
             return;
@@ -124,4 +115,69 @@ public sealed class GeoDistCommand : ICommandHandler
         RespWriter.AppendBulkString(response, distance.ToString("G", CultureInfo.InvariantCulture));
         await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
+}
+public sealed class GeoSearchCommand : ICommandHandler
+{
+    public string Name => "GEOSEARCH";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 8 ||!Helper.Decode(arguments[2]).Equal("FROMLONLAT") ||
+            !Helper.Decode(arguments[5]).Equal("BYRADIUS"))
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("syntax error or invalid GEOSEARCH arguments"));
+            return;
+        }
+
+        if (!TryParseFiniteDouble(arguments[3], out var longitude) ||
+            !TryParseFiniteDouble(arguments[4], out var latitude) ||
+            !TryParseFiniteDouble(arguments[6], out var radius))
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("invalid numeric GEOSEARCH argument"));
+            return;
+        }
+
+        if (!IsValidLongitude(longitude) || !IsValidLatitude(latitude) || radius < 0)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("longitude, latitude, or radius is out of range"));
+            return;
+        }
+
+        var unit = Helper.Decode(arguments[7]);
+        if (!GeoScoreEncoder.TryGetDistanceUnitDivisor(unit, out var unitDivisor))
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("unsupported unit provided. please use m, km, ft, mi"));
+            return;
+        }
+
+        var radiusInMeters = radius * unitDivisor;
+        var key = Helper.Decode(arguments[1]);
+        var entries = context.Store.GetSortedSetRange(key, 0, -1);
+        var response = new StringBuilder();
+        var matchedMembers = new List<string>();
+
+        foreach (var entry in entries)
+        {
+            var (memberLongitude, memberLatitude) = GeoScoreEncoder.Decode(entry.Score);
+            var distance = GeoScoreEncoder.DistanceMeters(
+                longitude, latitude, memberLongitude, memberLatitude);
+            if (distance <= radiusInMeters)
+                matchedMembers.Add(entry.Member);
+        }
+
+        response.Append('*').Append(matchedMembers.Count).Append("\r\n");
+        foreach (var member in matchedMembers)
+            RespWriter.AppendBulkString(response, member);
+
+        await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
+    }
+
+    private static bool TryParseFiniteDouble(byte[] argument, out double value) =>
+        double.TryParse(Helper.Decode(argument), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+
+    private static bool IsValidLongitude(double longitude) => longitude is >= -180 and <= 180;
+
+    private static bool IsValidLatitude(double latitude) =>
+        latitude is >= -85.05112878 and <= 85.05112878;
 }

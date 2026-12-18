@@ -22,6 +22,7 @@ public sealed class CommandProcessor
             new GeoAddCommand(),
             new GeoPosCommand(),
             new GeoDistCommand(),
+            new GeoSearchCommand(),
             new GetBitCommand(),
             new BitCountCommand(),
             new BitOpCommand(),
