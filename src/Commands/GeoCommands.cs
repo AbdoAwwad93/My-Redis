@@ -79,3 +79,49 @@ public sealed class GeoPosCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 }
+public sealed class GeoDistCommand : ICommandHandler
+{
+    public string Name => "GEODIST";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length is < 4 or > 5)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'geodist' command"));
+            return;
+        }
+
+        var key = Helper.Decode(arguments[1]);
+        var firstMember = Helper.Decode(arguments[2]);
+        var secondMember = Helper.Decode(arguments[3]);
+        var firstScore = context.Store.GetSortedSetMemberScore(key, firstMember);
+        var secondScore = context.Store.GetSortedSetMemberScore(key, secondMember);
+
+        if (firstScore is null || secondScore is null)
+        {
+            await context.Stream.WriteAsync(RespWriter.Encode("$-1\r\n"));
+            return;
+        }
+
+        var unit = arguments.Length == 5 ? Helper.Decode(arguments[4]) : "m";
+        var unitDivisor = unit switch
+        {
+            var value when value.Equal("m") => 1d,
+            var value when value.Equal("km") => 1_000d,
+            var value when value.Equal("mi") => 1_609.344d,
+            var value when value.Equal("ft") => 0.3048d,
+            _ => 0d
+        };
+
+        if (unitDivisor == 0)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("unsupported unit provided. please use m, km, ft, mi"));
+            return;
+        }
+
+        var distance = GeoScoreEncoder.DistanceMeters(firstScore.Value, secondScore.Value) / unitDivisor;
+        var response = new StringBuilder();
+        RespWriter.AppendBulkString(response, distance.ToString("G", CultureInfo.InvariantCulture));
+        await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
+    }
+}

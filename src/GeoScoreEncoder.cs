@@ -7,6 +7,7 @@ public static class GeoScoreEncoder
     private const double MaxLongitude = 180;
     private const double MinLatitude = -85.05112878;
     private const double MaxLatitude = 85.05112878;
+    private const double EarthRadiusMeters = 6372797.560856;
 
     public static ulong Calculate(double longitude, double latitude)
     {
@@ -33,6 +34,24 @@ public static class GeoScoreEncoder
 
         return (longitude, latitude);
     }
+    public static double DistanceMeters(double firstScore, double secondScore)
+    {
+        var first = Decode(firstScore);
+        var second = Decode(secondScore);
+        var firstLatitude = DegreesToRadians(first.Latitude);
+        var secondLatitude = DegreesToRadians(second.Latitude);
+        var latitudeDifference = secondLatitude - firstLatitude;
+        var longitudeDifference = DegreesToRadians(second.Longitude - first.Longitude);
+
+        var latitudeSin = Math.Sin(latitudeDifference / 2);
+        var longitudeSin = Math.Sin(longitudeDifference / 2);
+        var haversine = latitudeSin * latitudeSin +
+            Math.Cos(firstLatitude) * Math.Cos(secondLatitude) * longitudeSin * longitudeSin;
+        var centralAngle = 2 * Math.Atan2(Math.Sqrt(haversine), Math.Sqrt(1 - haversine));
+
+        return EarthRadiusMeters * centralAngle;
+    }
+    private static double DegreesToRadians(double degrees) => degrees * Math.PI / 180;
 
     private static uint Normalize(double coordinate, double minimum, double maximum)
     {
