@@ -44,6 +44,21 @@ public class Store
             _defaultUserNoPass = false;
         }
     }
+    public bool VerifyDefaultUserPassword(string password)
+    {
+        var candidateHash = SHA256.HashData(Encoding.UTF8.GetBytes(password));
+        lock (_defaultUserAclLock)
+        {
+            foreach (var passwordHash in _defaultUserPasswordHashes)
+            {
+                var storedHash = Convert.FromHexString(passwordHash);
+                if (CryptographicOperations.FixedTimeEquals(candidateHash, storedHash))
+                    return true;
+            }
+        }
+
+        return false;
+    }
 
     public Store(
         bool isReplica = false,
