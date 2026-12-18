@@ -54,6 +54,8 @@ public class Store
     public ConcurrentDictionary<string, object> ListLocks { get; } = new();
     public ConcurrentDictionary<string, List<StreamEntry>> Streams { get; } = new();
     public ConcurrentDictionary<string, object> StreamLocks { get; } = new();
+    public ConcurrentDictionary<string, SortedSetValue> SortedSets { get; } = new();
+    public ConcurrentDictionary<string, object> SortedSetLocks { get; } = new();
     public ConcurrentDictionary<string, List<TaskCompletionSource<bool>>> StreamReadWaiters { get; } = new();
     public ConcurrentDictionary<string, ConcurrentDictionary<ClientSession, byte>> ChannelSubscribers { get; } = new();
     private readonly ConcurrentDictionary<string, long> _keyVersions = new();
@@ -75,6 +77,19 @@ public class Store
 
     public int GetSubscriberCount(string channel) =>
         ChannelSubscribers.TryGetValue(channel, out var subscribers) ? subscribers.Count : 0;
+
+    public int AddSortedSetMember(string key, double score, string member)
+    {
+        var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+        {
+            var sortedSet = SortedSets.GetOrAdd(key, _ => new SortedSetValue());
+            var (wasAdded, wasChanged) = sortedSet.AddOrUpdate(member, score);
+            if (wasChanged)
+                MarkKeyModified(key);
+            return wasAdded ? 1 : 0;
+        }
+    }
 
     public ClientSession[] GetSubscribers(string channel) =>
         ChannelSubscribers.TryGetValue(channel, out var subscribers)

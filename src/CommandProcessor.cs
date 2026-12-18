@@ -18,6 +18,7 @@ public sealed class CommandProcessor
             new PingCommand(),
             new EchoCommand(),
             new SetCommand(),
+            new ZAddCommand(),
             new GetCommand(),
             new InfoCommand(),
             new ConfigCommand(),

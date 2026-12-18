@@ -131,6 +131,7 @@ public sealed class TypeCommand : ICommandHandler
 
         var key = Helper.Decode(arguments[1]);
         var type = store.TryGetKey(key, out _) ? "string"
+            : store.SortedSets.ContainsKey(key) ? "zset"
             : store.Streams.ContainsKey(key) ? "stream"
             : "none";
         await stream.WriteAsync(RespWriter.Encode($"+{type}\r\n"));
