@@ -241,7 +241,13 @@ public class Store
             return previousBit;
         }
     }
-    public int BitOpAnd(string destination, string[] sources)
+    public int BitOpAnd(string destination, string[] sources) =>
+        BitOp(destination, sources, isAnd: true);
+
+    public int BitOpOr(string destination, string[] sources) =>
+        BitOp(destination, sources, isAnd: false);
+
+    private int BitOp(string destination, string[] sources, bool isAnd)
     {
         var keysToLock = sources
             .Append(destination)
@@ -270,9 +276,15 @@ public class Store
             var result = new byte[resultLength];
             for (var byteIndex = 0; byteIndex < result.Length; byteIndex++)
             {
-                var resultByte = byte.MaxValue;
+                var resultByte = isAnd ? byte.MaxValue : (byte)0;
                 foreach (var sourceValue in sourceValues)
-                    resultByte &= byteIndex < sourceValue.Length ? sourceValue[byteIndex] : (byte)0;
+                {
+                    var sourceByte = byteIndex < sourceValue.Length ? sourceValue[byteIndex] : (byte)0;
+                    if (isAnd)
+                        resultByte &= sourceByte;
+                    else
+                        resultByte |= sourceByte;
+                }
                 result[byteIndex] = resultByte;
             }
 

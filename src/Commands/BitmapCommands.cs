@@ -94,9 +94,9 @@ public sealed class BitCountCommand : ICommandHandler
             if (arguments.Length == 5)
             {
                 var unit = Helper.Decode(arguments[4]);
-                if (unit.Equals("BIT", StringComparison.OrdinalIgnoreCase))
+                if (unit.Equal("BIT"))
                     bitMode = true;
-                else if (!unit.Equals("BYTE", StringComparison.OrdinalIgnoreCase))
+                else if (!unit.Equal("BYTE"))
                 {
                     await context.Stream.WriteAsync(RespWriter.Error("syntax error"));
                     return;
@@ -125,15 +125,20 @@ public sealed class BitOpCommand : IWriteCommandHandler
         }
 
         var operation = Helper.Decode(arguments[1]);
-        if (!operation.Equals("AND", StringComparison.OrdinalIgnoreCase))
+        var destination = Helper.Decode(arguments[2]);
+        var sources = arguments.Skip(3).Select(Helper.Decode).ToArray();
+        int resultLength;
+
+        if (operation.Equal("AND"))
+            resultLength = context.Store.BitOpAnd(destination, sources);
+        else if (operation.Equal("OR"))
+            resultLength = context.Store.BitOpOr(destination, sources);
+        else
         {
             await context.Stream.WriteAsync(RespWriter.Error("unsupported bit operation"));
             return;
         }
 
-        var destination = Helper.Decode(arguments[2]);
-        var sources = arguments.Skip(3).Select(Helper.Decode).ToArray();
-        var resultLength = context.Store.BitOpAnd(destination, sources);
         await context.Stream.WriteAsync(RespWriter.Encode($":{resultLength}\r\n"));
     }
 }
