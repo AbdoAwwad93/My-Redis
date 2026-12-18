@@ -7,15 +7,16 @@ public sealed class ClientSession
     private readonly HashSet<string> _subscribedChannels = new(StringComparer.Ordinal);
     private Stream? _clientOutputStream;
 
-    public bool IsAuthenticated { get; private set; }
+    public string? AuthenticatedUser { get; private set; }
+    public bool IsAuthenticated => AuthenticatedUser is not null;
     public bool TransactionActive { get; private set; }
     public bool IsReplicationConnection { get; private set; }
     public bool IsSubscribedMode { get; private set; }
     public long ReplicationOffset { get; private set; }
     public long LastWriteReplicationOffset { get; private set; }
-    public ClientSession(bool isAuthenticated = true) => IsAuthenticated = isAuthenticated;
+    public ClientSession(string? authenticatedUser = "default") => AuthenticatedUser = authenticatedUser;
 
-    public void MarkAsAuthenticated() => IsAuthenticated = true;
+    public void MarkAsAuthenticated(string username) => AuthenticatedUser = username;
     public int AddSubscribedChannel(string channel)
     {
         lock (_subscribedChannels)

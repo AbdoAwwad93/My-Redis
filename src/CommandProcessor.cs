@@ -91,7 +91,7 @@ public sealed class CommandProcessor
     public async Task HandleClientAsync(Socket client)
     {
         using var networkStream = new NetworkStream(client);
-        var session = new ClientSession(_store.DefaultUserNoPass);
+        var session = new ClientSession(_store.GetInitialAuthenticatedUser());
         var responseStream = session.AttachClientOutputStream(networkStream);
         var parser = new RespParser(networkStream);
 

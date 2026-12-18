@@ -11,25 +11,34 @@ public sealed class AclCommand : ICommandHandler
     {
         if (arguments.Length == 2 && Helper.Decode(arguments[1]).Equal("WHOAMI"))
         {
-            await context.Stream.WriteAsync(RespWriter.Encode("$7\r\ndefault\r\n"));
+            var username = context.Session.AuthenticatedUser ?? "";
+            var response = new StringBuilder();
+            RespWriter.AppendBulkString(response, username);
+            await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
             return;
         }
 
         if (arguments.Length == 3 && Helper.Decode(arguments[1]).Equal("GETUSER"))
         {
             var user = Helper.Decode(arguments[2]);
-            if (!user.Equal("default"))
+            var userState = context.Store.GetAclUserSnapshot(user);
+            if (userState is null)
             {
                 await context.Stream.WriteAsync(RespWriter.Encode("*-1\r\n"));
                 return;
             }
 
-            var (noPass, passwordHashes) = context.Store.GetDefaultUserAclState();
+            var (noPass, passwordHashes) = (userState.NoPass, userState.PasswordHashes);
             var response = new StringBuilder("*4\r\n");
             RespWriter.AppendBulkString(response, "flags");
-            response.Append(noPass ? "*1\r\n" : "*0\r\n");
+            var flags = new List<string>();
+            if (!userState.Enabled)
+                flags.Add("off");
             if (noPass)
-                RespWriter.AppendBulkString(response, "nopass");
+                flags.Add("nopass");
+            response.Append('*').Append(flags.Count).Append("\r\n");
+            foreach (var flag in flags)
+                RespWriter.AppendBulkString(response, flag);
 
             RespWriter.AppendBulkString(response, "passwords");
             response.Append('*').Append(passwordHashes.Length).Append("\r\n");
@@ -40,17 +49,16 @@ public sealed class AclCommand : ICommandHandler
             return;
         }
 
-        if (arguments.Length == 4 && Helper.Decode(arguments[1]).Equal("SETUSER"))
+        if (arguments.Length >= 3 && Helper.Decode(arguments[1]).Equal("SETUSER"))
         {
             var user = Helper.Decode(arguments[2]);
-            var passwordRule = Helper.Decode(arguments[3]);
-            if (!user.Equal("default") || passwordRule.Length < 2 || passwordRule[0] != '>')
+            var rules = arguments.Skip(3).Select(Helper.Decode).ToArray();
+            if (!context.Store.UpdateAclUser(user, rules))
             {
-                await context.Stream.WriteAsync(RespWriter.Error("invalid ACL SETUSER password rule"));
+                await context.Stream.WriteAsync(RespWriter.Error("invalid ACL SETUSER rule"));
                 return;
             }
 
-            context.Store.AddDefaultUserPassword(passwordRule[1..]);
             await context.Stream.WriteAsync(RespWriter.OK());
             return;
         }

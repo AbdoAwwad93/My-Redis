@@ -9,9 +9,11 @@ public class Store
 {
     private const string ReplicationIdCharacters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     private long _masterReplicationOffset;
-    private readonly object _defaultUserAclLock = new();
-    private readonly HashSet<string> _defaultUserPasswordHashes = new(StringComparer.Ordinal);
-    private bool _defaultUserNoPass = true;
+    private readonly object _aclUsersLock = new();
+    private readonly Dictionary<string, AclUser> _aclUsers = new(StringComparer.Ordinal)
+    {
+        ["default"] = new AclUser("default", enabled: true, noPass: true)
+    };
 
     public bool IsReplica { get; }
     public string? MasterHost { get; }
@@ -29,54 +31,111 @@ public class Store
     public long AdvanceMasterReplicationOffset(long byteCount) =>
         Interlocked.Add(ref _masterReplicationOffset, byteCount);
 
-    public (bool NoPass, string[] PasswordHashes) GetDefaultUserAclState()
+    public string? GetInitialAuthenticatedUser()
     {
-        lock (_defaultUserAclLock)
-            return (_defaultUserNoPass, _defaultUserPasswordHashes.ToArray());
-    }
-    public bool DefaultUserNoPass
-    {
-        get
+        lock (_aclUsersLock)
         {
-            lock (_defaultUserAclLock)
-                return _defaultUserNoPass;
+            var defaultUser = _aclUsers["default"];
+            return defaultUser.Enabled && defaultUser.NoPass ? "default" : null;
         }
-    }
-    public bool AuthenticateDefaultUser(string password)
-    {
-        lock (_defaultUserAclLock)
-        {
-            if (_defaultUserNoPass)
-                return true;
-        }
-
-        return VerifyDefaultUserPassword(password);
     }
 
-    public void AddDefaultUserPassword(string password)
+    public AclUserSnapshot? GetAclUserSnapshot(string username)
     {
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
-        lock (_defaultUserAclLock)
-        {
-            _defaultUserPasswordHashes.Add(hash);
-            _defaultUserNoPass = false;
-        }
+        lock (_aclUsersLock)
+            return _aclUsers.TryGetValue(username, out var user) ? user.Snapshot() : null;
     }
-    public bool VerifyDefaultUserPassword(string password)
+
+    public bool Authenticate(string username, string password)
     {
         var candidateHash = SHA256.HashData(Encoding.UTF8.GetBytes(password));
-        lock (_defaultUserAclLock)
+        lock (_aclUsersLock)
         {
-            foreach (var passwordHash in _defaultUserPasswordHashes)
+            if (!_aclUsers.TryGetValue(username, out var user) || !user.Enabled)
+                return false;
+            if (user.NoPass)
+                return true;
+
+            foreach (var passwordHash in user.PasswordHashes)
             {
                 var storedHash = Convert.FromHexString(passwordHash);
                 if (CryptographicOperations.FixedTimeEquals(candidateHash, storedHash))
                     return true;
             }
-        }
 
-        return false;
+            return false;
+        }
     }
+
+    public bool UpdateAclUser(string username, string[] rules)
+    {
+        if (string.IsNullOrEmpty(username) || rules.Any(rule =>
+                (rule.StartsWith('>') || rule.StartsWith('<')) && rule.Length == 1 ||
+                (rule.StartsWith('#') || rule.StartsWith('!')) && !IsSha256Hash(rule[1..])))
+            return false;
+
+        lock (_aclUsersLock)
+        {
+            if (!_aclUsers.TryGetValue(username, out var user))
+            {
+                user = new AclUser(username);
+                _aclUsers.Add(username, user);
+            }
+
+            foreach (var rule in rules)
+            {
+                if (rule.Equal("on"))
+                    user.Enabled = true;
+                else if (rule.Equal("off"))
+                    user.Enabled = false;
+                else if (rule.Equal("nopass"))
+                {
+                    user.NoPass = true;
+                    user.PasswordHashes.Clear();
+                }
+                else if (rule.Equal("resetpass"))
+                {
+                    user.NoPass = false;
+                    user.PasswordHashes.Clear();
+                }
+                else if (rule.Equal("reset"))
+                {
+                    user.Enabled = false;
+                    user.NoPass = false;
+                    user.PasswordHashes.Clear();
+                }
+                else if (rule.StartsWith('>'))
+                {
+                    user.NoPass = false;
+                    user.PasswordHashes.Add(HashPassword(rule[1..]));
+                }
+                else if (rule.StartsWith('<'))
+                {
+                    user.PasswordHashes.Remove(HashPassword(rule[1..]));
+                }
+                else if (rule.StartsWith('#'))
+                {
+                    var hash = rule[1..];
+                    user.NoPass = false;
+                    user.PasswordHashes.Add(hash.ToLowerInvariant());
+                }
+                else if (rule.StartsWith('!'))
+                {
+                    var hash = rule[1..];
+                    user.PasswordHashes.Remove(hash.ToLowerInvariant());
+                }
+                // ACL permission rules are accepted but enforced separately from authentication.
+            }
+
+            return true;
+        }
+    }
+
+    private static string HashPassword(string password) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
+
+    private static bool IsSha256Hash(string value) =>
+        value.Length == 64 && value.All(Uri.IsHexDigit);
 
     public Store(
         bool isReplica = false,
