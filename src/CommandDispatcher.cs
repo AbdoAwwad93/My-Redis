@@ -47,16 +47,22 @@ public sealed class CommandDispatcher
             return;
         }
 
+        var modifiedKeyArgumentIndex = handler is IWriteCommandHandler writeHandler
+            ? writeHandler.GetModifiedKeyArgumentIndex(arguments)
+            : -1;
         var serializeWrite = !context.IsAofReplay &&
                              !context.Session.IsReplicationConnection &&
-                             handler is IWriteCommandHandler && arguments.Length > 1;
+                             modifiedKeyArgumentIndex >= 0 &&
+                             arguments.Length > modifiedKeyArgumentIndex;
         if (serializeWrite)
             await _writeCommandGate.WaitAsync();
 
         using var commandResponse = serializeWrite ? new MemoryStream() : null;
         try
         {
-            var modifiedKey = serializeWrite ? Helper.Decode(arguments[1]) : null;
+            var modifiedKey = serializeWrite
+                ? Helper.Decode(arguments[modifiedKeyArgumentIndex])
+                : null;
             var versionBeforeExecution = modifiedKey is null
                 ? 0
                 : context.Store.GetKeyVersion(modifiedKey);

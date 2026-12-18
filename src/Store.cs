@@ -241,6 +241,53 @@ public class Store
             return previousBit;
         }
     }
+    public int BitOpAnd(string destination, string[] sources)
+    {
+        var keysToLock = sources
+            .Append(destination)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToArray();
+        var locks = keysToLock
+            .Select(key => KeyLocks.GetOrAdd(key, _ => new object()))
+            .ToArray();
+
+        foreach (var keyLock in locks)
+            Monitor.Enter(keyLock);
+
+        try
+        {
+            var sourceValues = new byte[sources.Length][];
+            var resultLength = 0;
+            for (var index = 0; index < sources.Length; index++)
+            {
+                sourceValues[index] = TryGetKeyBytesLocked(sources[index], out var sourceValue)
+                    ? sourceValue
+                    : Array.Empty<byte>();
+                resultLength = Math.Max(resultLength, sourceValues[index].Length);
+            }
+
+            var result = new byte[resultLength];
+            for (var byteIndex = 0; byteIndex < result.Length; byteIndex++)
+            {
+                var resultByte = byte.MaxValue;
+                foreach (var sourceValue in sourceValues)
+                    resultByte &= byteIndex < sourceValue.Length ? sourceValue[byteIndex] : (byte)0;
+                result[byteIndex] = resultByte;
+            }
+
+            Keys[destination] = result;
+            KeyExpirationTimes.TryRemove(destination, out _);
+            MarkKeyModified(destination);
+            return result.Length;
+        }
+        finally
+        {
+            for (var index = locks.Length - 1; index >= 0; index--)
+                Monitor.Exit(locks[index]);
+        }
+    }
+
     public int GetBit(string key, long offset)
     {
         var keyLock = KeyLocks.GetOrAdd(key, _ => new object());

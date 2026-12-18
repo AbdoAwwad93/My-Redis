@@ -10,6 +10,7 @@ public interface ICommandHandler
 }
 public interface IWriteCommandHandler : ICommandHandler
 {
+    int GetModifiedKeyArgumentIndex(byte[][] arguments) => 1;
 }
 
 public sealed class CommandContext(

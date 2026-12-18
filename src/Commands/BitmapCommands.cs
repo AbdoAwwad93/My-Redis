@@ -109,3 +109,31 @@ public sealed class BitCountCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode($":{count}\r\n"));
     }
 }
+
+public sealed class BitOpCommand : IWriteCommandHandler
+{
+    public string Name => "BITOP";
+
+    public int GetModifiedKeyArgumentIndex(byte[][] arguments) => 2;
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length < 4)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'bitop' command"));
+            return;
+        }
+
+        var operation = Helper.Decode(arguments[1]);
+        if (!operation.Equals("AND", StringComparison.OrdinalIgnoreCase))
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("unsupported bit operation"));
+            return;
+        }
+
+        var destination = Helper.Decode(arguments[2]);
+        var sources = arguments.Skip(3).Select(Helper.Decode).ToArray();
+        var resultLength = context.Store.BitOpAnd(destination, sources);
+        await context.Stream.WriteAsync(RespWriter.Encode($":{resultLength}\r\n"));
+    }
+}

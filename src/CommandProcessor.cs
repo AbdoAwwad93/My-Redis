@@ -21,6 +21,7 @@ public sealed class CommandProcessor
             new SetBitCommand(),
             new GetBitCommand(),
             new BitCountCommand(),
+            new BitOpCommand(),
             new ZAddCommand(),
             new ZRankCommand(),
             new ZRangeCommand(),
