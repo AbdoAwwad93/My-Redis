@@ -118,3 +118,21 @@ public sealed class ZScoreCommand : ICommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 }
+public sealed class ZRemCommand : IWriteCommandHandler
+{
+    public string Name => "ZREM";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length < 3)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'zrem' command"));
+            return;
+        }
+
+        var key = Helper.Decode(arguments[1]);
+        var members = arguments.Skip(2).Select(Helper.Decode).ToArray();
+        var removedCount = context.Store.RemoveSortedSetMembers(key, members);
+        await context.Stream.WriteAsync(RespWriter.Encode($":{removedCount}\r\n"));
+    }
+}

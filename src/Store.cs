@@ -92,39 +92,64 @@ public class Store
     }
     public int? GetSortedSetMemberRank(string key, string member)
     {
-        if (!SortedSets.TryGetValue(key, out var sortedSet))
-            return null;
-
         var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
         lock (keyLock)
-            return sortedSet.GetRank(member);
+            return SortedSets.TryGetValue(key, out var sortedSet)
+                ? sortedSet.GetRank(member)
+                : null;
     }
+
+    public int RemoveSortedSetMembers(string key, string[] members)
+    {
+        var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+        {
+            if (!SortedSets.TryGetValue(key, out var sortedSet))
+                return 0;
+
+            var removedCount = 0;
+            foreach (var member in members)
+            {
+                if (sortedSet.RemoveMember(member))
+                    removedCount++;
+            }
+
+            if (removedCount > 0)
+            {
+                MarkKeyModified(key);
+                if (sortedSet.Count == 0)
+                    SortedSets.TryRemove(key, out _);
+            }
+
+            return removedCount;
+        }
+    }
+
     public SortedSetEntry[] GetSortedSetRange(string key, long start, long stop)
     {
-        if (!SortedSets.TryGetValue(key, out var sortedSet))
-            return Array.Empty<SortedSetEntry>();
-
         var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
         lock (keyLock)
-            return sortedSet.GetRange(start, stop);
+            return SortedSets.TryGetValue(key, out var sortedSet)
+                ? sortedSet.GetRange(start, stop)
+                : Array.Empty<SortedSetEntry>();
     }
+
     public int GetSortedSetCardinality(string key)
     {
-        if (!SortedSets.TryGetValue(key, out var sortedSet))
-            return 0;
-
         var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
         lock (keyLock)
-            return sortedSet.Count;
+            return SortedSets.TryGetValue(key, out var sortedSet)
+                ? sortedSet.Count
+                : 0;
     }
+
     public double? GetSortedSetMemberScore(string key, string member)
     {
-        if (!SortedSets.TryGetValue(key, out var sortedSet))
-            return null;
-
         var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
         lock (keyLock)
-            return sortedSet.GetScore(member);
+            return SortedSets.TryGetValue(key, out var sortedSet)
+                ? sortedSet.GetScore(member)
+                : null;
     }
 
     public ClientSession[] GetSubscribers(string channel) =>

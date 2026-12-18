@@ -53,6 +53,15 @@ public sealed class SortedSetValue
     public double? GetScore(string member) =>
         _nodesByMember.TryGetValue(member, out var node) ? node.Entry.Score : null;
 
+    public bool RemoveMember(string member)
+    {
+        if (!_nodesByMember.TryGetValue(member, out var node))
+            return false;
+
+        RemoveNode(node);
+        return true;
+    }
+
     public SortedSetEntry[] GetRange(long start, long stop)
     {
         var count = (long)Count;

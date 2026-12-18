@@ -23,6 +23,7 @@ public sealed class CommandProcessor
             new ZRangeCommand(),
             new ZCardCommand(),
             new ZScoreCommand(),
+            new ZRemCommand(),
             new GetCommand(),
             new InfoCommand(),
             new ConfigCommand(),
