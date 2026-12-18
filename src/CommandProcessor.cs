@@ -20,6 +20,7 @@ public sealed class CommandProcessor
             new SetCommand(),
             new ZAddCommand(),
             new ZRankCommand(),
+            new ZRangeCommand(),
             new GetCommand(),
             new InfoCommand(),
             new ConfigCommand(),

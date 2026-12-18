@@ -99,6 +99,15 @@ public class Store
         lock (keyLock)
             return sortedSet.GetRank(member);
     }
+    public SortedSetEntry[] GetSortedSetRange(string key, long start, long stop)
+    {
+        if (!SortedSets.TryGetValue(key, out var sortedSet))
+            return Array.Empty<SortedSetEntry>();
+
+        var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+            return sortedSet.GetRange(start, stop);
+    }
 
     public ClientSession[] GetSubscribers(string channel) =>
         ChannelSubscribers.TryGetValue(channel, out var subscribers)

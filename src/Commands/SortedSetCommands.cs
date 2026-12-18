@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using My_Redis.src.Helper;
 
 namespace My_Redis.Commands;
@@ -49,5 +50,27 @@ public sealed class ZRankCommand : ICommandHandler
             ? "$-1\r\n"
             : $":{rank.Value}\r\n";
         await context.Stream.WriteAsync(RespWriter.Encode(response));
+    }
+}
+public sealed class ZRangeCommand : ICommandHandler
+{
+    public string Name => "ZRANGE";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 4 ||!long.TryParse(Helper.Decode(arguments[2]), out var start) ||
+            !long.TryParse(Helper.Decode(arguments[3]), out var stop))
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments or invalid range indexes for 'zrange' command"));
+            return;
+        }
+
+        var key = Helper.Decode(arguments[1]);
+        var entries = context.Store.GetSortedSetRange(key, start, stop);
+        var response = new StringBuilder($"*{entries.Length}\r\n");
+        foreach (var entry in entries)
+            RespWriter.AppendBulkString(response, entry.Member);
+
+        await context.Stream.WriteAsync(RespWriter.Encode(response.ToString()));
     }
 }
