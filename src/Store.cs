@@ -90,6 +90,15 @@ public class Store
             return wasAdded ? 1 : 0;
         }
     }
+    public int? GetSortedSetMemberRank(string key, string member)
+    {
+        if (!SortedSets.TryGetValue(key, out var sortedSet))
+            return null;
+
+        var keyLock = SortedSetLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+            return sortedSet.GetRank(member);
+    }
 
     public ClientSession[] GetSubscribers(string channel) =>
         ChannelSubscribers.TryGetValue(channel, out var subscribers)

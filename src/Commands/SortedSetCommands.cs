@@ -28,3 +28,26 @@ public sealed class ZAddCommand : IWriteCommandHandler
         await context.Stream.WriteAsync(RespWriter.Encode($":{newMembers}\r\n"));
     }
 }
+
+public sealed class ZRankCommand : ICommandHandler
+{
+    public string Name => "ZRANK";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 3)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'zrank' command"));
+            return;
+        }
+
+        var key = Helper.Decode(arguments[1]);
+        var member = Helper.Decode(arguments[2]);
+        var rank = context.Store.GetSortedSetMemberRank(key, member);
+
+        var response = rank is null
+            ? "$-1\r\n"
+            : $":{rank.Value}\r\n";
+        await context.Stream.WriteAsync(RespWriter.Encode(response));
+    }
+}

@@ -19,6 +19,7 @@ public sealed class CommandProcessor
             new EchoCommand(),
             new SetCommand(),
             new ZAddCommand(),
+            new ZRankCommand(),
             new GetCommand(),
             new InfoCommand(),
             new ConfigCommand(),

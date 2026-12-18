@@ -26,6 +26,20 @@ public sealed class SortedSetValue
     }
 
     public SortedSetEntry[] GetMembersInScoreOrder() => _membersByScore.ToArray();
+    public int? GetRank(string member)
+    {
+        if (!_scoresByMember.ContainsKey(member))
+            return null;
+
+        var rank = 0;
+        foreach (var entry in _membersByScore)
+        {
+            if (entry.Member.Equal(member))
+                return rank;
+            rank++;
+        }
+        return null;
+    }
 
     private sealed class SortedSetEntryComparer : IComparer<SortedSetEntry>
     {
@@ -34,8 +48,7 @@ public sealed class SortedSetValue
         public int Compare(SortedSetEntry x, SortedSetEntry y)
         {
             var scoreComparison = x.Score.CompareTo(y.Score);
-            return scoreComparison != 0
-                ? scoreComparison
+            return scoreComparison != 0 ? scoreComparison
                 : StringComparer.Ordinal.Compare(x.Member, y.Member);
         }
     }
