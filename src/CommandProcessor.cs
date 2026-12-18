@@ -19,6 +19,7 @@ public sealed class CommandProcessor
             new EchoCommand(),
             new SetCommand(),
             new SetBitCommand(),
+            new GeoAddCommand(),
             new GetBitCommand(),
             new BitCountCommand(),
             new BitOpCommand(),

@@ -1,0 +1,42 @@
+using System.Globalization;
+using My_Redis.src.Helper;
+
+namespace My_Redis.Commands;
+
+public sealed class GeoAddCommand : ICommandHandler
+{
+    public string Name => "GEOADD";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 5)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'geoadd' command"));
+            return;
+        }
+
+        var longitudeIsValid = double.TryParse(
+                Helper.Decode(arguments[2]), NumberStyles.Float, CultureInfo.InvariantCulture,
+                out var longitude) &&
+            double.IsFinite(longitude) && longitude is >= -180 and <= 180;
+        var latitudeIsValid = double.TryParse(
+                Helper.Decode(arguments[3]), NumberStyles.Float, CultureInfo.InvariantCulture,
+                out var latitude) &&
+            double.IsFinite(latitude) && latitude is >= -85.05112878 and <= 85.05112878;
+
+        if (!longitudeIsValid || !latitudeIsValid)
+        {
+            var invalidCoordinates = new List<string>();
+            if (!longitudeIsValid)
+                invalidCoordinates.Add("longitude");
+            if (!latitudeIsValid)
+                invalidCoordinates.Add("latitude");
+
+            await context.Stream.WriteAsync(RespWriter.Error(
+                $"invalid {string.Join(" and ", invalidCoordinates)} value"));
+            return;
+        }
+
+        await context.Stream.WriteAsync(RespWriter.Encode(":1\r\n"));
+    }
+}

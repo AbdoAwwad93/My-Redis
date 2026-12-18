@@ -13,13 +13,13 @@ public class Helper
     }
     public static bool TryParseRangeBound(string bound, bool isStart, out long milliseconds, out long sequence)
     {
-        if (bound == "-")
+        if (bound.Equal("-"))
         {
             milliseconds = 0;
             sequence = 0;
             return true;
         }
-        if (bound == "+")
+        if (bound.Equal("+"))
         {
             milliseconds = long.MaxValue;
             sequence = long.MaxValue;

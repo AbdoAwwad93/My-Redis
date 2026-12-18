@@ -38,7 +38,7 @@ public static class AofPersistence
             bufferSize: 4096, useAsync: true);
         await file.WriteAsync(encodedCommand);
 
-        if (store.AppendFsync.Equals("always", StringComparison.OrdinalIgnoreCase))
+        if (store.AppendFsync.Equal("always"))
         {
             await file.FlushAsync();
             file.Flush(flushToDisk: true);

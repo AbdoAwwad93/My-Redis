@@ -31,7 +31,7 @@ public sealed class SetBitCommand : IWriteCommandHandler
             return;
         }
 
-        var previousBit = context.Store.SetBit(key, offset, bitText == "1" ? 1 : 0);
+        var previousBit = context.Store.SetBit(key, offset, bitText.Equal("1") ? 1 : 0);
         await context.Stream.WriteAsync(RespWriter.Encode($":{previousBit}\r\n"));
     }
 }
