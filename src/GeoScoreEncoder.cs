@@ -16,6 +16,24 @@ public static class GeoScoreEncoder
         return SpreadBits(latitudeGrid) | (SpreadBits(longitudeGrid) << 1);
     }
 
+    public static (double Longitude, double Latitude) Decode(double score)
+    {
+        // geospatial score interleaves 26 latitude bits and 26 longitude bits
+        // clamp nongeospatial scores so decoding cannot overflow the 52-bit grid
+        var maxScore = (1UL << 52) - 1;
+        var encoded = (ulong)Math.Clamp(Math.Truncate(score), 0d, maxScore);
+        var latitudeGrid = CompactBits(encoded);
+        var longitudeGrid = CompactBits(encoded >> 1);
+
+        // return the center of the grid cell represented by the score
+        var longitude = MinLongitude + (longitudeGrid + 0.5) *
+            (MaxLongitude - MinLongitude) / GridSize;
+        var latitude = MinLatitude + (latitudeGrid + 0.5) *
+            (MaxLatitude - MinLatitude) / GridSize;
+
+        return (longitude, latitude);
+    }
+
     private static uint Normalize(double coordinate, double minimum, double maximum)
     {
         var normalized = GridSize * (coordinate - minimum) / (maximum - minimum);
@@ -31,5 +49,15 @@ public static class GeoScoreEncoder
         spread = (spread | (spread << 2)) & 0x3333333333333333;
         spread = (spread | (spread << 1)) & 0x5555555555555555;
         return spread;
+    }
+    private static uint CompactBits(ulong value)
+    {
+        value &= 0x5555555555555555;
+        value = (value | (value >> 1)) & 0x3333333333333333;
+        value = (value | (value >> 2)) & 0x0F0F0F0F0F0F0F0F;
+        value = (value | (value >> 4)) & 0x00FF00FF00FF00FF;
+        value = (value | (value >> 8)) & 0x0000FFFF0000FFFF;
+        value = (value | (value >> 16)) & 0x00000000FFFFFFFF;
+        return (uint)value;
     }
 }

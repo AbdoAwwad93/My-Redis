@@ -20,6 +20,7 @@ public sealed class CommandProcessor
             new SetCommand(),
             new SetBitCommand(),
             new GeoAddCommand(),
+            new GeoPosCommand(),
             new GetBitCommand(),
             new BitCountCommand(),
             new BitOpCommand(),
