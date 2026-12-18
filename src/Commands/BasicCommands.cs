@@ -114,6 +114,23 @@ public sealed class GetCommand : ICommandHandler
         await stream.WriteAsync(RespWriter.BulkString(value));
     }
 }
+public sealed class StrLenCommand : ICommandHandler
+{
+    public string Name => "STRLEN";
+
+    public async Task ExecuteAsync(byte[][] arguments, CommandContext context)
+    {
+        if (arguments.Length != 2)
+        {
+            await context.Stream.WriteAsync(RespWriter.Error("wrong number of arguments for 'strlen' command"));
+            return;
+        }
+
+        var key = Helper.Decode(arguments[1]);
+        var length = context.Store.GetStringLength(key);
+        await context.Stream.WriteAsync(RespWriter.Encode($":{length}\r\n"));
+    }
+}
 
 public sealed class TypeCommand : ICommandHandler
 {

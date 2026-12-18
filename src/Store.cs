@@ -256,6 +256,12 @@ public class Store
             return (value[byteIndex] & bitMask) == 0 ? 0 : 1;
         }
     }
+    public int GetStringLength(string key)
+    {
+        var keyLock = KeyLocks.GetOrAdd(key, _ => new object());
+        lock (keyLock)
+            return TryGetKeyBytesLocked(key, out var value) ? value.Length : 0;
+    }
 
     private bool TryGetKeyBytesLocked(string key, out byte[] value)
     {

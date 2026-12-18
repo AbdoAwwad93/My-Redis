@@ -27,6 +27,7 @@ public sealed class CommandProcessor
             new ZScoreCommand(),
             new ZRemCommand(),
             new GetCommand(),
+            new StrLenCommand(),
             new InfoCommand(),
             new ConfigCommand(),
             new KeysCommand(),
