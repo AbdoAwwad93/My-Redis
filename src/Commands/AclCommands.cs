@@ -18,7 +18,7 @@ public sealed class AclCommand : ICommandHandler
         {
             var user = Helper.Decode(arguments[2]);
             var response = user.Equal("default")
-                ? "*2\r\n$5\r\nflags\r\n*0\r\n"
+                ? "*4\r\n$5\r\nflags\r\n*1\r\n$6\r\nnopass\r\n$9\r\npasswords\r\n*0\r\n"
                 : "*-1\r\n";
             await context.Stream.WriteAsync(RespWriter.Encode(response));
             return;
