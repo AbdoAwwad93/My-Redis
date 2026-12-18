@@ -16,13 +16,13 @@ public sealed class AuthCommand : ICommandHandler
 
         var username = Helper.Decode(arguments[1]);
         var password = Helper.Decode(arguments[2]);
-        if (!username.Equal("default") || !context.Store.VerifyDefaultUserPassword(password))
+        if (!username.Equal("default") || !context.Store.AuthenticateDefaultUser(password))
         {
-            await context.Stream.WriteAsync(RespWriter.Encode(
-                "-WRONGPASS invalid username-password pair or user is disabled.\r\n"));
+            await context.Stream.WriteAsync(RespWriter.Encode("-WRONGPASS invalid username-password pair or user is disabled.\r\n"));
             return;
         }
 
+        context.Session.MarkAsAuthenticated();
         await context.Stream.WriteAsync(RespWriter.OK());
     }
 }

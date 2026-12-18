@@ -34,6 +34,24 @@ public class Store
         lock (_defaultUserAclLock)
             return (_defaultUserNoPass, _defaultUserPasswordHashes.ToArray());
     }
+    public bool DefaultUserNoPass
+    {
+        get
+        {
+            lock (_defaultUserAclLock)
+                return _defaultUserNoPass;
+        }
+    }
+    public bool AuthenticateDefaultUser(string password)
+    {
+        lock (_defaultUserAclLock)
+        {
+            if (_defaultUserNoPass)
+                return true;
+        }
+
+        return VerifyDefaultUserPassword(password);
+    }
 
     public void AddDefaultUserPassword(string password)
     {

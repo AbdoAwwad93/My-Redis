@@ -27,6 +27,12 @@ public sealed class CommandDispatcher
         }
 
         var commandName = Helper.Decode(arguments[0]);
+        if (!context.Session.IsAuthenticated && !commandName.Equal("AUTH"))
+        {
+            await context.Stream.WriteAsync(RespWriter.Encode("-NOAUTH Authentication required.\r\n"));
+            return;
+        }
+
         if (context.Session.IsSubscribedMode && !SubscribedModeAllowedCommands.Contains(commandName))
         {
             await context.Stream.WriteAsync(RespWriter.Error(
